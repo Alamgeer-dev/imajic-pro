@@ -1,6 +1,6 @@
 # ImageMagic Pro
 
-Server-rendered Flask image editor with 16 editing tools, a real-time 2K/4K Enhance Studio with Remini-style retouch, an editable/non-editable check, and a heuristic AI-image check. Designed to be indexable by Google and deployable on Vercel.
+Server-rendered Flask image editor with 16 editing tools, a real-time 2K/4K Enhance Studio with Remini-style retouch, an editable/non-editable check, and a heuristic AI-image check. Designed to be indexable by Google and deployable on Render or Railway, with Cloudflare in front for DNS, TLS and the CDN.
 
 ## Project structure
 
@@ -15,10 +15,15 @@ Server-rendered Flask image editor with 16 editing tools, a real-time 2K/4K Enha
 | `templates/enhance.html` | Real-time Enhance Studio with live preview and before/after slider |
 | `templates/features.html` | Full feature list page |
 | `templates/feature.html` | Indexable detail page for every feature |
-| `public/static/` | CSS, logo and background assets served by Vercel and Flask |
+| `public/static/` | CSS, logo and background assets served by Flask (and cached by Cloudflare) |
 | `tests/test_app.py` | Smoke tests for pages, SEO endpoints, processing and the enhance API |
-| `vercel.json` | Vercel project configuration |
-| `.vercelignore` | Keeps venv/uploads/tests out of the deployment |
+| `render.yaml` | Render Blueprint: build, start command, health check, env vars |
+| `Procfile` | Production start command for Railway and other Procfile hosts |
+| `requirements.txt` | Pinned dependencies, including Gunicorn |
+| `.python-version` | Python version used by Render/Railway |
+| `.env.example` | Template for the environment variables |
+| `vercel.json` | Optional Vercel project configuration |
+| `.vercelignore` | Keeps venv/uploads/tests out of a Vercel deployment |
 
 ---
 
@@ -87,26 +92,49 @@ git push
 
 > Optional but recommended for a public repo: purge the old files from git history with `git filter-repo` (`git filter-repo --path venv --path static/uploads --invert-paths`). Do this only after telling collaborators, because it rewrites history.
 
-## Step 4 — Deploy to Vercel
+## Step 4 — Deploy the Flask app to Render
 
-1. Go to <https://vercel.com/new> → **Import** your GitHub repository.
-2. Let Vercel auto-detect the Flask app in `app.py`. Leave the build command and output directory empty; assets in `public/` are served by Vercel's CDN.
-3. Add environment variables **before** deploying:
+Cloudflare Workers cannot run this app reliably: Python Workers execute in Pyodide with a **128 MB memory cap**, and 2K/4K Pillow + NumPy processing needs far more. The working setup is **Flask on Render, Cloudflare in front**.
+
+### 4a. Create the Render service
+
+1. Push this repository to GitHub.
+2. Go to <https://dashboard.render.com/blueprints> → **New Blueprint Instance** → connect the repo. Render reads `render.yaml` automatically.
+3. Set the environment variables:
 
    | Variable | Example | Why |
    |---|---|---|
-   | `SITE_URL` | `https://your-app.vercel.app` | Canonical URL, sitemap, Open Graph links |
-   | `SECRET_KEY` | long random string | Flash/session signing |
-   | `GOOGLE_SITE_VERIFICATION` | `abc123...` | Google Search Console HTML-tag verification |
+   | `SITE_URL` | `https://imajic-pro.example.com` | Canonical URL, sitemap, Open Graph links |
+   | `SECRET_KEY` | long random string | Flash/session signing (generated for you) |
+   | `GOOGLE_SITE_VERIFICATION` | `abc123...` | Optional Search Console HTML-tag verification |
    | `GOOGLE_ANALYTICS_ID` | `G-XXXXXXX` | Optional Analytics |
    | `MAX_UPLOAD_BYTES` | `12582912` | Optional upload cap (12 MB default) |
 
-4. Click **Deploy**. After deployment, check:
-   - `https://your-app.vercel.app/healthz` → `{"status":"ok",...}`
-   - `https://your-app.vercel.app/robots.txt`
-   - `https://your-app.vercel.app/sitemap.xml`
+4. Deploy, then check:
+   - `https://<service>.onrender.com/healthz` → `{"status":"ok","cv2":false}`
+   - `https://<service>.onrender.com/robots.txt`
+   - `https://<service>.onrender.com/sitemap.xml`
 
-Set `SITE_URL` to your **custom domain** if you add one later, then redeploy.
+`render.yaml` runs **one Gunicorn worker with 4 threads** on purpose: the result store is in memory, so multiple workers would make download links 404 at random.
+
+> **Plan note:** Render's Free instance has 512 MB RAM and sleeps after inactivity. Preview edits work, but 2K/4K enhancement can run out of memory. Use the Starter plan (2 GB) if you need reliable 4K.
+
+### 4b. Point Cloudflare DNS at Render
+
+1. In Render → your service → **Settings → Custom Domains**, add your domain (for example `imajic-pro.example.com`). Render shows a CNAME target such as `imajic-pro.onrender.com`.
+2. In the Cloudflare dashboard → your zone → **DNS → Records**, add:
+   - `CNAME` · name `imajic-pro` · target `<service>.onrender.com` · **Proxy status: DNS only (grey cloud)**.
+   - For an apex domain, use a flattened `CNAME` with name `@` to the same target.
+3. Wait until Render reports the certificate as **issued and valid**.
+4. Edit the DNS record and switch **Proxy status** to **Proxied (orange cloud)**.
+5. Cloudflare → **SSL/TLS → Overview** → set mode to **Full (strict)**, and enable **Always Use HTTPS**.
+6. Set `SITE_URL` to the custom domain and redeploy if you changed it.
+
+Do **not** use `imajic-pro.alamgeer-dev.workers.dev` for this: a `workers.dev` hostname only serves a Worker. Use a real domain on the Render service. If you must keep that exact URL, deploy a small proxy Worker that forwards requests to the Render hostname.
+
+### Optional: Vercel instead of Render
+
+The repo still supports Vercel (Flask auto-detection with `vercel.json`). Import the repo at <https://vercel.com/new>, add the same environment variables, and deploy. Vercel's serverless model has the same in-memory result-store caveat.
 
 ## Step 5 — Verify with Google Search Console
 
@@ -120,8 +148,8 @@ Set `SITE_URL` to your **custom domain** if you add one later, then redeploy.
 ## Step 6 — Confirm real SSR (no client-only rendering)
 
 ```bash
-curl https://your-app.vercel.app/ | Select-String "WebApplication"
-curl https://your-app.vercel.app/features/portrait | Select-String "How to use it"
+curl https://your-app.onrender.com/ | Select-String "WebApplication"
+curl https://your-app.onrender.com/features/portrait | Select-String "How to use it"
 ```
 
 If the text is in the raw HTML response, Googlebot sees it without running JavaScript — that is server-side rendering. View source in the browser to check the same thing.
@@ -144,7 +172,7 @@ New pages usually appear within a few days; feature pages can take longer. Keep 
 
 ## Notes and limitations
 
-- **Result storage is in-memory.** Download tokens live in the server process for 30 minutes. It works on a single Vercel instance but may 404 if the next request lands on a different instance. For production, store results in Vercel Blob / S3 / GCS and put the URL in the token record.
+- **Result storage is in-memory.** Download tokens live in the server process for 30 minutes. `render.yaml`/`Procfile` therefore run a single Gunicorn worker, but a restart, deploy or Render Free spin-down clears the store. For production, store results in S3 / Cloudflare R2 / GCS and put the URL in the token record.
 - **AI Image Check is a heuristic** based on metadata markers and an experimental texture signal. It cannot prove AI authorship — the UI and structured data both say so.
 - **Portrait mode** uses MediaPipe when installed; otherwise an oval mask fallback is used.
 - **Face-aware retouch** in the Enhance Studio uses OpenCV Haar cascades when OpenCV is installed (the UI badge reports `face-aware retouch active`); without it, a NumPy edge-guard fallback smooths the whole image. OpenCV is optional and guarded by `CV2_AVAILABLE`.

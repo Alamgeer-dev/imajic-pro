@@ -18,6 +18,7 @@ from flask import (
     request, url_for,
 )
 from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageOps
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 try:
     import cv2
@@ -41,6 +42,11 @@ app = Flask(__name__,
             template_folder=os.path.join(BASE_DIR, "templates"),
             static_folder=os.path.join(BASE_DIR, "public", "static"),
             static_url_path="/static")
+
+# Render (and Cloudflare in front of it) terminates TLS and forwards requests
+# with X-Forwarded-* headers. Trust one proxy hop so redirects and url_for()
+# keep the public https scheme/host.
+app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_port=1)
 
 # ---------- Configuration (all secrets/limits come from the environment) ----------
 app.secret_key = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
