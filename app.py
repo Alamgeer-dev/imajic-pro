@@ -27,7 +27,7 @@ except ImportError:
     cv2 = None
     CV2_AVAILABLE = False
 
-from analysis import analyze_editability, detect_ai_indicators
+from analysis import analyze_image, sniff_format
 from enhancement import CV2_AVAILABLE as ENHANCEMENT_CV2, PRESETS, enhance_image
 from features_data import (
     ANALYSIS_BY_SLUG, ANALYSIS_FEATURES, ALL_SLUGS, CATEGORIES,
@@ -55,14 +55,28 @@ GOOGLE_VERIFICATION = os.environ.get("GOOGLE_SITE_VERIFICATION", "")
 GOOGLE_ANALYTICS_ID = os.environ.get("GOOGLE_ANALYTICS_ID", "")
 MAX_UPLOAD_BYTES = int(os.environ.get("MAX_UPLOAD_BYTES", 12 * 1024 * 1024))
 MAX_IMAGE_PIXELS = 40_000_000
-MAX_OUTPUT_DIM = 4096
+# Serverless platforms return at most 4.5 MB and may route each request to a
+# different instance, so results are embedded in the page there instead of
+# relying on the in-memory token store.
+SERVERLESS = bool(os.environ.get("VERCEL") or os.environ.get("SERVERLESS"))
+MAX_OUTPUT_DIM = int(os.environ.get(
+    "MAX_OUTPUT_DIM", 2048 if SERVERLESS else 4096
+))
 PREVIEW_DIM = 900
+# Vercel returns at most 4.5 MB per response, so serverless deployments can
+# lower this (for example 82) to keep downloads under the limit.
+RESULT_JPEG_QUALITY = int(os.environ.get("RESULT_JPEG_QUALITY", 90))
 
 Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS
 app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_BYTES
 app.config["SITE_URL"] = SITE_URL
 
 ALLOWED_EXTENSIONS = {"png", "jpg", "jpeg", "gif", "bmp", "webp", "tiff"}
+# Analysis reads the file signature itself, so it can also inspect source
+# formats that Pillow cannot render pixel-by-pixel.
+ANALYSIS_EXTENSIONS = ALLOWED_EXTENSIONS | {
+    "psd", "svg", "xcf", "kra", "ai", "eps", "pdf", "ico",
+}
 
 # In-memory store for generated results. On a multi-instance host, replace this
 # with object storage (S3/GCS) so download tokens work on every instance.
@@ -85,8 +99,21 @@ def inject_site_context():
     }
 
 
-def allowed_file(filename):
-    return "." in filename and filename.rsplit(".", 1)[1].lower() in ALLOWED_EXTENSIONS
+def allowed_file(filename, for_analysis=False):
+    if "." not in filename:
+        return False
+    extension = filename.rsplit(".", 1)[1].lower()
+    return extension in (ANALYSIS_EXTENSIONS if for_analysis else ALLOWED_EXTENSIONS)
+
+
+def open_upload(raw):
+    """Decode an upload, or return None when the container is not raster."""
+    try:
+        img = Image.open(BytesIO(raw))
+        img.load()
+        return img
+    except Exception:
+        return None
 
 
 def clamp(value, low, high):
@@ -130,22 +157,29 @@ def prune_store():
             RESULT_STORE.pop(next(iter(RESULT_STORE)), None)
 
 
-def store_result(img):
+def encode_result(img):
+    """Return (jpeg_bytes, (width, height)) for a finished result."""
     result = to_rgb(img)
     if max(result.size) > MAX_OUTPUT_DIM:
         result.thumbnail((MAX_OUTPUT_DIM, MAX_OUTPUT_DIM), Image.Resampling.LANCZOS)
     buffered = BytesIO()
-    result.save(buffered, format="JPEG", quality=90, optimize=True)
+    result.save(buffered, format="JPEG", quality=RESULT_JPEG_QUALITY, optimize=True)
+    return buffered.getvalue(), result.size
+
+
+def store_result(img):
+    """Keep a result in memory and return (token, dimensions, jpeg_bytes)."""
+    data, size = encode_result(img)
     token = uuid.uuid4().hex
     with STORE_LOCK:
         RESULT_STORE[token] = {
-            "data": buffered.getvalue(),
+            "data": data,
             "mime": "image/jpeg",
             "ts": time.time(),
-            "dimensions": result.size,
+            "dimensions": size,
         }
     prune_store()
-    return token, result.size
+    return token, size, data
 
 
 # ==================== Enhancement and effect functions ====================
@@ -329,6 +363,8 @@ def index():
         "processed_image": None,
         "result_url": None,
         "download_url": None,
+        "result_data_uri": None,
+        "download_name": None,
         "analysis_result": None,
         "analysis_feature": None,
         "selected_feature": selected,
@@ -341,7 +377,8 @@ def index():
             return redirect(url_for("index", feature=selected))
 
         file = request.files["image"]
-        if not allowed_file(file.filename):
+        is_analysis = selected in ANALYSIS_BY_SLUG
+        if not allowed_file(file.filename, for_analysis=is_analysis):
             flash("That file type is not supported. Use PNG, JPG, GIF, BMP, WebP or TIFF.")
             return redirect(url_for("index", feature=selected))
 
@@ -349,34 +386,49 @@ def index():
             flash("Please select a valid feature.")
             return redirect(url_for("index"))
 
-        try:
-            file_data = file.read()
-            img = Image.open(BytesIO(file_data))
-            img.load()
-        except Exception as exc:
-            logger.warning("Could not open upload: %s", exc)
+        file_data = file.read()
+        if not file_data:
+            flash("That file is empty. Please choose another image.")
+            return redirect(url_for("index", feature=selected))
+
+        img = open_upload(file_data)
+        if img is None and (not is_analysis or not sniff_format(file_data)):
+            logger.warning("Could not open upload: %s", file.filename)
             flash("That file could not be read as an image.")
             return redirect(url_for("index", feature=selected))
 
-        context["original_image"] = pil_to_base64(img)
+        if img is not None:
+            context["original_image"] = pil_to_base64(img)
 
-        if selected in ANALYSIS_BY_SLUG:
+        if is_analysis:
             context["analysis_feature"] = ANALYSIS_BY_SLUG[selected]
-            context["analysis_result"] = (
-                analyze_editability(img, file.filename) if selected == "check_editable"
-                else detect_ai_indicators(img, file.filename)
-            )
+            try:
+                context["analysis_result"] = analyze_image(
+                    selected, img, file.filename, file_data
+                )
+            except Exception:
+                logger.exception("Analysis failed for '%s'", selected)
+                flash("Analysis failed. Please try another image.")
+                return redirect(url_for("index", feature=selected))
             flash("Analysis complete.")
         else:
             result = process_image(img, selected, request.form)
             if result is None:
                 flash("Processing failed. Please try a smaller image or another feature.")
             else:
-                token, dimensions = store_result(result)
+                token, dimensions, result_bytes = store_result(result)
                 context["processed_image"] = pil_to_base64(result)
                 context["result_url"] = url_for("result_image", token=token)
                 context["download_url"] = url_for("download_image", token=token)
                 context["result_dimensions"] = dimensions
+                if SERVERLESS:
+                    # Another function instance may serve the download request,
+                    # so carry the finished JPEG with the page itself.
+                    context["result_data_uri"] = (
+                        "data:image/jpeg;base64,"
+                        + base64.b64encode(result_bytes).decode()
+                    )
+                    context["download_name"] = "imajic-result.jpg"
                 flash("Image processed successfully!")
 
         return render_template("index.html", **context)
@@ -440,8 +492,8 @@ def api_enhance():
         logger.exception("Enhance Studio processing failed")
         return jsonify(ok=False, error="Enhancement failed. Try a smaller image."), 500
 
-    token, dimensions = store_result(result)
-    return jsonify(
+    token, dimensions, result_bytes = store_result(result)
+    payload = dict(
         ok=True,
         preview=pil_to_base64(result, max_dim=900, quality=82),
         result_url=url_for("result_image", token=token),
@@ -459,6 +511,49 @@ def api_enhance():
                 for s in stages)
         ),
         stages=stages,
+    )
+    if SERVERLESS:
+        payload["download_data"] = (
+            "data:image/jpeg;base64," + base64.b64encode(result_bytes).decode()
+        )
+        payload["download_name"] = "imajic-result.jpg"
+    return jsonify(payload)
+
+
+@app.route("/api/analyze", methods=["POST"])
+def api_analyze():
+    """Fast JSON endpoint used by the real-time analysis panel."""
+    if "image" not in request.files or not request.files["image"].filename:
+        return jsonify(ok=False, error="Please choose an image first."), 400
+
+    file = request.files["image"]
+    feature = request.form.get("feature", "")
+    if feature not in ANALYSIS_BY_SLUG:
+        return jsonify(ok=False, error="Choose a valid analysis check."), 400
+    if not allowed_file(file.filename, for_analysis=True):
+        return jsonify(ok=False, error="Unsupported file type."), 400
+
+    raw = file.read()
+    if not raw:
+        return jsonify(ok=False, error="That file is empty."), 400
+
+    img = open_upload(raw)
+    if img is None and not sniff_format(raw):
+        return jsonify(ok=False, error="That file could not be read as an image."), 400
+
+    started = time.time()
+    try:
+        result = analyze_image(feature, img, file.filename, raw)
+    except Exception:
+        logger.exception("API analysis failed for '%s'", feature)
+        return jsonify(ok=False, error="Analysis failed. Please try another image."), 500
+
+    return jsonify(
+        ok=True,
+        feature=feature,
+        feature_name=ANALYSIS_BY_SLUG[feature]["name"],
+        elapsed_ms=int((time.time() - started) * 1000),
+        result=result,
     )
 
 

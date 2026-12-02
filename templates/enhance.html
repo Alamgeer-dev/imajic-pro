@@ -324,17 +324,19 @@
             stopFakeProgress();
             canvas.hidden = true;
             afterLayer.style.display = 'block';
-            afterImg.src = data.result_url;
+            afterImg.src = data.download_data || data.result_url;
             compareRange.value = 100;
             updateCompare();
             compareControls.hidden = false;
             resultInfo.hidden = false;
+            const downloadHref = data.download_data || data.download_url;
             resultInfo.innerHTML =
                 '<strong>' + data.preset_label + '</strong> · ' + data.mode.toUpperCase() +
                 ' result ' + data.width + ' × ' + data.height + ' px · completed in ' +
                 data.elapsed_ms + ' ms' + (data.auto ? ' · auto clear & adjust' : '') +
                 (data.face_retouch ? ' · face-aware retouch active' : '') +
-                ' · <a href="' + data.download_url + '" download>Download enhanced image</a>';
+                ' · <a href="' + downloadHref + '" download="' +
+                (data.download_name || 'imajic-result.jpg') + '">Download enhanced image</a>';
         } catch (error) {
             if (progressTimer) clearInterval(progressTimer);
             progressArea.hidden = true;

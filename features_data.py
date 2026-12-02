@@ -300,33 +300,38 @@ ANALYSIS_FEATURES = [
         "slug": "check_editable",
         "name": "Editable / Non-editable Check",
         "category": "Image analysis",
-        "short": "Report format, layers, frames, alpha channel and editability.",
+        "short": "Separate pixel editing from layer, text and source-file editing.",
         "description": (
-            "This check inspects the file you uploaded and explains how editable it "
-            "is. It reports the detected format, pixel dimensions, colour mode, alpha "
-            "transparency, animation frames, embedded colour profiles and EXIF data. "
-            "It then tells you whether the file is a flattened raster image, a "
-            "multi-frame animation or a layered source. This helps you understand what "
-            "can be changed before you start editing."
+            "This check inspects the file signature, format, pixel dimensions, "
+            "colour mode, alpha transparency, animation frames and embedded "
+            "profiles, then separates three questions that are easy to confuse: "
+            "can the pixels be edited, can layers or objects be edited, and can "
+            "the text still be edited? Layered formats (PSD, XCF, KRA) and vector "
+            "formats (SVG, AI, EPS, PDF) are recognised from their headers even "
+            "when the browser cannot render them. Flattened JPEG and PNG files "
+            "are reported as pixel-editable but not source-editable."
         ),
         "uses": ["Client hand-offs", "Print work", "Asset review", "Design QA"],
-        "how": ["Upload an image.", "Choose Editable / Non-editable Check.", "Process and read the report."],
+        "how": ["Upload an image or source file.", "Choose Editable / Non-editable Check.", "Read the three editability axes."],
         "params": "No extra settings.",
     },
     {
         "slug": "detect_ai",
         "name": "AI Image Check",
         "category": "Image analysis",
-        "short": "Look for AI-generation markers in image metadata and texture.",
+        "short": "Metadata-first AI check that says Inconclusive instead of guessing.",
         "description": (
-            "The AI Image Check scans EXIF, comments and embedded text for markers "
-            "left by common generative tools, and reports an experimental texture "
-            "signal. It is a heuristic aid, not proof: both AI-generated and ordinary "
-            "photos can have missing metadata, and reliable detection needs a trained "
-            "model. The result is always shown with a clear confidence label."
+            "The AI Image Check looks for generative-tool metadata first: C2PA "
+            "provenance, EXIF/XMP software fields, ComfyUI and AUTOMATIC1111 "
+            "prompt blocks, and known generator names. Camera make/model, lens, "
+            "exposure and GPS data count as counter-evidence, and conventional "
+            "editor metadata is reported separately. Texture statistics are shown "
+            "as weak observations only. When the evidence is not strong the check "
+            "answers Inconclusive on purpose, because no detector can guarantee "
+            "zero errors."
         ),
         "uses": ["Content review", "Curiosity", "Education", "Asset intake"],
-        "how": ["Upload an image.", "Choose AI Image Check.", "Process and read the indicators."],
+        "how": ["Upload an image.", "Choose AI Image Check.", "Read the verdict, confidence and evidence."],
         "params": "No extra settings.",
     },
 ]

@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_analysis_card.html" import analysis_card %}
 
 {% block title %}ImageMagic Pro — Enhance, Edit & Analyse Images Online{% endblock %}
 {% block description %}Free online image editor with 16 server-side tools: 2K/4K enhancement, grayscale, resize, brightness, contrast, rotate, blur, filters, portrait mode and cinematic looks. Also check if an image is editable or AI-generated.{% endblock %}
@@ -32,7 +33,7 @@
     {
       "@type": "Question",
       "name": "Can ImageMagic Pro tell if a photo was made by AI?",
-      "acceptedAnswer": { "@type": "Answer", "text": "The AI Image Check looks for metadata markers and an experimental texture signal. It is a heuristic guide, not proof; reliable detection needs a trained model." }
+      "acceptedAnswer": { "@type": "Answer", "text": "The AI Image Check reports generative-tool metadata as strong evidence, camera and editor metadata as counter-evidence, and texture statistics as weak observations. When the evidence is weak it answers Inconclusive on purpose. No detector can guarantee zero errors." }
     }
   ]
 }
@@ -61,7 +62,9 @@
                 <form method="POST" action="{{ url_for('index') }}" enctype="multipart/form-data">
                     <div class="mb-3">
                         <label class="form-label" for="image">Select image</label>
-                        <input type="file" class="form-control" id="image" name="image" accept="image/*" required>
+                        <input type="file" class="form-control" id="image" name="image"
+                               accept="image/*,.psd,.svg,.ai,.eps,.xcf,.kra,.pdf" required>
+                        <div class="form-text">Analysis checks run automatically as soon as you pick a file.</div>
                     </div>
 
                     <div class="mb-3">
@@ -154,7 +157,7 @@
                         </select>
                     </div>
 
-                    <button type="submit" class="btn btn-primary w-100 mt-3">Process image</button>
+                    <button type="submit" id="submitBtn" class="btn btn-primary w-100 mt-3">Process image</button>
                 </form>
             </div>
         </div>
@@ -165,28 +168,10 @@
         <div class="card">
             <div class="card-header"><h2 class="h5 mb-0">Preview</h2></div>
             <div class="card-body">
+                <div id="analysisLive" class="analysis-live" aria-live="polite"></div>
+
                 {% if analysis_result %}
-                    <div class="card analysis-card mb-3">
-                        <div class="card-header">{{ analysis_feature.name }}</div>
-                        <div class="card-body">
-                            <h3 class="h5">{{ analysis_result.verdict or analysis_result.likelihood }}</h3>
-                            {% if analysis_result.note %}<p>{{ analysis_result.note }}</p>{% endif %}
-                            {% if analysis_result.summary %}<p>{{ analysis_result.summary }}</p>{% endif %}
-                            {% if analysis_result.details %}
-                                <ul>{% for detail in analysis_result.details %}<li>{{ detail }}</li>{% endfor %}</ul>
-                            {% endif %}
-                            {% if analysis_result.markers %}
-                                <p><strong>Markers found:</strong> {{ analysis_result.markers|join(', ') }}</p>
-                            {% endif %}
-                            {% if analysis_result.texture %}
-                                <p><strong>Texture signal:</strong> {{ analysis_result.texture }}</p>
-                                <p class="small text-muted">{{ analysis_result.texture_note }}</p>
-                            {% endif %}
-                            {% if analysis_result.disclaimer %}
-                                <p class="small text-muted">{{ analysis_result.disclaimer }}</p>
-                            {% endif %}
-                        </div>
-                    </div>
+                    <div id="analysisSsr">{{ analysis_card(analysis_result, analysis_feature.name) }}</div>
                 {% endif %}
 
                 {% if original_image %}
@@ -205,8 +190,15 @@
                                     Full result: {{ result_dimensions[0] }} × {{ result_dimensions[1] }} px
                                 </p>
                                 <div class="d-flex gap-2 flex-wrap">
+                                    {% if result_data_uri %}
+                                    <a href="{{ result_data_uri }}" download="{{ download_name or 'imajic-result.jpg' }}"
+                                       class="btn btn-success">Download result</a>
+                                    <button type="button" class="btn btn-outline-primary"
+                                            data-open-result="{{ result_data_uri }}">Open full image</button>
+                                    {% else %}
                                     <a href="{{ result_url }}" class="btn btn-outline-primary" target="_blank" rel="noopener">Open full image</a>
                                     <a href="{{ download_url }}" class="btn btn-success">Download result</a>
+                                    {% endif %}
                                 </div>
                             {% elif analysis_result %}
                                 <p class="text-muted">The analysis report is shown above.</p>
@@ -285,7 +277,7 @@
         </div>
         <div class="accordion-item">
             <h3 class="accordion-header"><button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#faq3">Is the AI check accurate?</button></h3>
-            <div id="faq3" class="accordion-collapse collapse" data-bs-parent="#faqAccordion"><div class="accordion-body">It is a heuristic based on metadata and texture statistics. It can help you spot obvious markers but it cannot prove anything.</div></div>
+            <div id="faq3" class="accordion-collapse collapse" data-bs-parent="#faqAccordion"><div class="accordion-body">It reports generative-tool metadata as strong evidence, camera and editor metadata as counter-evidence, and texture statistics as weak observations. When the evidence is weak it answers Inconclusive on purpose. No detector can guarantee zero errors.</div></div>
         </div>
     </div>
 </section>
@@ -313,7 +305,257 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     }
 
-    feature.addEventListener('change', updateParams);
+    // ----- Real-time analysis panel -----
+    const form = document.querySelector('#editor form');
+    const fileInput = document.getElementById('image');
+    const submitBtn = document.getElementById('submitBtn');
+    const live = document.getElementById('analysisLive');
+    const ssrCard = document.getElementById('analysisSsr');
+    const endpoint = {{ url_for('api_analyze')|tojson }};
+    const ANALYSIS = new Set(['check_editable', 'detect_ai']);
+    let controller = null;
+    let objectUrl = null;
+    let requestId = 0;
+
+    function el(tag, className, text) {
+        const node = document.createElement(tag);
+        if (className) node.className = className;
+        if (text !== undefined && text !== null) node.textContent = text;
+        return node;
+    }
+
+    function featureName() {
+        const option = feature.options[feature.selectedIndex];
+        return option ? option.textContent : 'Image analysis';
+    }
+
+    function formatBytes(bytes) {
+        if (!bytes && bytes !== 0) return '';
+        if (bytes < 1024) return bytes + ' B';
+        if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+        return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+    }
+
+    function confidenceLevel(value) {
+        if (!value) return 'none';
+        if (value >= 85) return 'high';
+        if (value >= 65) return 'medium';
+        return 'low';
+    }
+
+    function clearLive() {
+        requestId += 1;
+        if (controller) {
+            controller.abort();
+            controller = null;
+        }
+        live.replaceChildren();
+        live.hidden = true;
+        if (ssrCard) ssrCard.hidden = false;
+    }
+
+    function showLoading(file) {
+        if (ssrCard) ssrCard.hidden = true;
+        live.hidden = false;
+        live.replaceChildren();
+        const card = el('article', 'analysis-card analysis-loading');
+        card.appendChild(el('p', 'analysis-eyebrow', featureName()));
+        const row = el('div', 'analysis-loading-row');
+        row.appendChild(el('span', 'spinner-border spinner-border-sm'));
+        row.appendChild(el('span', null, 'Reading the file on the server…'));
+        card.appendChild(row);
+        card.appendChild(el('p', 'analysis-loading-meta',
+            file.name + (file.size ? ' · ' + formatBytes(file.size) : '')));
+        live.appendChild(card);
+    }
+
+    function showError(message) {
+        live.hidden = false;
+        live.replaceChildren();
+        const card = el('article', 'analysis-card analysis-error');
+        card.appendChild(el('p', 'analysis-eyebrow', featureName()));
+        card.appendChild(el('h3', 'analysis-verdict', 'Analysis could not finish'));
+        card.appendChild(el('p', 'analysis-summary', message));
+        live.appendChild(card);
+    }
+
+    function addAxes(card, axes) {
+        if (!Array.isArray(axes) || !axes.length) return;
+        const wrap = el('div', 'edit-axes');
+        axes.forEach(function (axis) {
+            const item = el('div', 'edit-axis ' + (axis.ok ? 'is-ok' : 'is-no'));
+            item.appendChild(el('span', null, axis.label));
+            item.appendChild(el('strong', null, axis.value));
+            wrap.appendChild(item);
+        });
+        card.appendChild(wrap);
+    }
+
+    function addSignals(card, signals) {
+        if (!Array.isArray(signals) || !signals.length) return;
+        card.appendChild(el('h4', 'analysis-subhead', 'Evidence'));
+        const list = el('ul', 'signal-list');
+        signals.forEach(function (signal) {
+            const item = el('li', 'signal signal-' + (signal.direction || 'neutral'));
+            item.appendChild(el('span', 'signal-dot'));
+            const body = el('div');
+            body.appendChild(el('strong', null, signal.label));
+            body.appendChild(el('p', null, signal.detail));
+            item.appendChild(body);
+            list.appendChild(item);
+        });
+        card.appendChild(list);
+    }
+
+    function render(payload) {
+        const report = payload.result || payload;
+        const verdict = report.verdict || 'info';
+        const confidence = Number(report.confidence) || 0;
+        const level = confidenceLevel(confidence);
+
+        const card = el('article', 'analysis-card analysis-' + verdict);
+        card.dataset.verdict = verdict;
+        const head = el('div', 'analysis-card-head');
+        const headText = el('div');
+        headText.appendChild(el('p', 'analysis-eyebrow', payload.feature_name || featureName()));
+        headText.appendChild(el('h3', 'analysis-verdict',
+            report.headline || report.verdict || report.likelihood || 'Analysis complete'));
+        head.appendChild(headText);
+        head.appendChild(el('span', 'confidence-pill confidence-' + level,
+            confidence
+                ? confidence + '% · ' + (report.confidence_label || '')
+                : (report.confidence_label || 'Result')));
+        card.appendChild(head);
+
+        if (objectUrl) {
+            const figure = el('figure', 'analysis-thumb-wrap');
+            const image = el('img', 'analysis-thumb');
+            image.src = objectUrl;
+            image.alt = 'Preview of the uploaded image';
+            figure.appendChild(image);
+            figure.appendChild(el('figcaption', null,
+                report.filename || (fileInput.files[0] ? fileInput.files[0].name : '')));
+            card.appendChild(figure);
+        }
+
+        if (confidence) {
+            const track = el('div', 'confidence-track');
+            const fill = el('div', 'confidence-fill confidence-' + level);
+            fill.style.width = Math.max(2, Math.min(100, confidence)) + '%';
+            track.appendChild(fill);
+            card.appendChild(track);
+        }
+
+        if (report.summary) card.appendChild(el('p', 'analysis-summary', report.summary));
+        if (report.note) card.appendChild(el('p', 'analysis-summary', report.note));
+
+        if (report.lean && report.lean !== 'none' && !confidence) {
+            card.appendChild(el('p', 'analysis-lean',
+                (report.lean_label || 'Weak lean') +
+                ' — shown only as an observation, not a verdict.'));
+        }
+
+        addAxes(card, report.axes);
+        addSignals(card, report.signals);
+
+        if (Array.isArray(report.markers) && report.markers.length) {
+            const markers = el('p', 'analysis-markers');
+            markers.appendChild(el('strong', null, 'Markers found: '));
+            markers.appendChild(document.createTextNode(report.markers.join(', ')));
+            card.appendChild(markers);
+        }
+
+        if (Array.isArray(report.details) && report.details.length) {
+            const details = el('details', 'analysis-details');
+            details.appendChild(el('summary', null, 'What the check read'));
+            const list = el('ul');
+            report.details.forEach(function (detail) {
+                list.appendChild(el('li', null, detail));
+            });
+            details.appendChild(list);
+            card.appendChild(details);
+        }
+
+        if (report.disclaimer) {
+            card.appendChild(el('p', 'analysis-disclaimer', report.disclaimer));
+        }
+        if (payload.elapsed_ms !== undefined) {
+            card.appendChild(el('p', 'analysis-elapsed', 'Answered in ' + payload.elapsed_ms + ' ms.'));
+        }
+
+        live.hidden = false;
+        live.replaceChildren(card);
+    }
+
+    async function analyze() {
+        const selected = feature.value;
+        const file = fileInput.files && fileInput.files[0];
+        if (!ANALYSIS.has(selected) || !file) return;
+
+        if (controller) controller.abort();
+        controller = new AbortController();
+        const myId = ++requestId;
+        showLoading(file);
+
+        const body = new FormData();
+        body.append('image', file);
+        body.append('feature', selected);
+
+        try {
+            const response = await fetch(endpoint, {
+                method: 'POST',
+                body: body,
+                signal: controller.signal,
+                headers: { 'Accept': 'application/json' }
+            });
+            const data = await response.json().catch(function () { return null; });
+            if (myId !== requestId) return;
+            if (!response.ok || !data || !data.ok) {
+                throw new Error((data && data.error) || 'Analysis failed. Try another image.');
+            }
+            render(data);
+        } catch (error) {
+            if (error.name === 'AbortError' || myId !== requestId) return;
+            showError(error.message || 'Network error. Please try again.');
+        } finally {
+            if (myId === requestId) controller = null;
+        }
+    }
+
+    function updateMode() {
+        const isAnalysis = ANALYSIS.has(feature.value);
+        submitBtn.textContent = isAnalysis ? 'Analyze image' : 'Process image';
+        if (!isAnalysis) {
+            clearLive();
+        } else if (fileInput.files && fileInput.files[0]) {
+            analyze();
+        }
+    }
+
+    feature.addEventListener('change', function () {
+        updateParams();
+        updateMode();
+    });
+
+    fileInput.addEventListener('change', function () {
+        if (objectUrl) {
+            URL.revokeObjectURL(objectUrl);
+            objectUrl = null;
+        }
+        if (this.files && this.files[0]) {
+            objectUrl = URL.createObjectURL(this.files[0]);
+            if (ANALYSIS.has(feature.value)) analyze();
+        } else {
+            clearLive();
+        }
+    });
+
+    form.addEventListener('submit', function (event) {
+        if (!ANALYSIS.has(feature.value)) return;
+        event.preventDefault();
+        analyze();
+    });
+
     document.querySelectorAll('input[type="range"]').forEach(slider => {
         slider.addEventListener('input', function () {
             const ids = {
@@ -325,7 +567,26 @@ document.addEventListener('DOMContentLoaded', function () {
             if (display) display.textContent = this.name === 'effect_strength' ? this.value + '%' : this.value;
         });
     });
+
+    // Serverless pages embed the result, so open it through a blob URL
+    // instead of navigating to a large data: URI (which browsers block).
+    document.querySelectorAll('[data-open-result]').forEach(button => {
+        button.addEventListener('click', async function () {
+            const source = this.getAttribute('data-open-result');
+            try {
+                const response = await fetch(source);
+                const blob = await response.blob();
+                const url = URL.createObjectURL(blob);
+                window.open(url, '_blank', 'noopener');
+                setTimeout(() => URL.revokeObjectURL(url), 60000);
+            } catch (error) {
+                window.open(source, '_blank', 'noopener');
+            }
+        });
+    });
+
     updateParams();
+    updateMode();
 });
 </script>
 {% endblock %}

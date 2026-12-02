@@ -218,7 +218,258 @@ body {
     border-radius: 16px;
 }
 
-.analysis-card { border-left: 4px solid #667eea; }
+.analysis-card {
+    position: relative;
+    border: 1px solid rgba(102, 126, 234, 0.18);
+    border-left: 5px solid #667eea;
+    border-radius: 14px;
+    background: rgba(255, 255, 255, 0.97);
+    padding: 20px;
+    margin-bottom: 18px;
+    box-shadow: 0 8px 22px rgba(30, 40, 90, 0.08);
+    animation: analysis-in 0.22s ease-out;
+}
+
+@keyframes analysis-in {
+    from { opacity: 0; transform: translateY(4px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+.analysis-live[hidden] { display: none; }
+
+.analysis-ai { border-left-color: #dc3545; }
+.analysis-likely_ai { border-left-color: #e8590c; }
+.analysis-possibly_ai { border-left-color: #d99a1b; }
+.analysis-inconclusive { border-left-color: #6c757d; }
+.analysis-likely_human { border-left-color: #2f9e44; }
+.analysis-camera { border-left-color: #198754; }
+.analysis-error { border-left-color: #dc3545; }
+
+.analysis-card-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 10px;
+}
+
+.analysis-eyebrow {
+    margin: 0 0 4px;
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #667eea;
+}
+
+.analysis-verdict {
+    margin: 0;
+    font-size: 1.18rem;
+    line-height: 1.3;
+    color: #1f2a44;
+}
+
+.confidence-pill {
+    flex: 0 0 auto;
+    display: inline-block;
+    padding: 6px 11px;
+    border-radius: 999px;
+    font-size: 0.78rem;
+    font-weight: 700;
+    white-space: nowrap;
+    background: #e9ecef;
+    color: #343a40;
+}
+
+.confidence-pill.confidence-high { background: #e6f4ea; color: #1e7e34; }
+.confidence-pill.confidence-medium { background: #fff4d6; color: #8a5a00; }
+.confidence-pill.confidence-low { background: #fdecec; color: #b02a37; }
+.confidence-pill.confidence-none { background: #eef0f2; color: #5c636a; }
+
+.confidence-track {
+    height: 7px;
+    border-radius: 999px;
+    background: #e9ecef;
+    overflow: hidden;
+    margin: 8px 0 14px;
+}
+
+.confidence-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #667eea, #764ba2);
+    transition: width 0.35s ease;
+}
+
+.confidence-fill.confidence-high { background: linear-gradient(90deg, #2f9e44, #69db7c); }
+.confidence-fill.confidence-medium { background: linear-gradient(90deg, #d99a1b, #f4c430); }
+.confidence-fill.confidence-low { background: linear-gradient(90deg, #dc3545, #f08c94); }
+
+.analysis-summary {
+    margin: 0 0 12px;
+    color: #3c4455;
+    line-height: 1.55;
+}
+
+.analysis-lean {
+    margin: 0 0 12px;
+    padding: 9px 12px;
+    border-radius: 8px;
+    background: #f5f6f8;
+    color: #5c636a;
+    font-size: 0.9rem;
+}
+
+.analysis-subhead {
+    margin: 16px 0 8px;
+    font-size: 0.9rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: #495057;
+}
+
+.edit-axes {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    gap: 8px;
+    margin: 12px 0 4px;
+}
+
+.edit-axis {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1px solid #e9ecef;
+    background: #fafbfc;
+}
+
+.edit-axis span { font-size: 0.78rem; color: #6c757d; }
+.edit-axis strong { font-size: 0.92rem; color: #343a40; }
+.edit-axis.is-ok { border-color: #c3e6cb; background: #f1f9f3; }
+.edit-axis.is-ok strong { color: #1e7e34; }
+.edit-axis.is-no { border-color: #e9ecef; }
+.edit-axis.is-no strong { color: #6c757d; }
+
+.signal-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 8px;
+}
+
+.signal {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: #fafbfc;
+    border: 1px solid #eef0f2;
+}
+
+.signal-dot {
+    flex: 0 0 auto;
+    width: 10px;
+    height: 10px;
+    margin-top: 5px;
+    border-radius: 50%;
+    background: #adb5bd;
+}
+
+.signal strong { display: block; font-size: 0.9rem; color: #2b3242; }
+.signal p { margin: 2px 0 0; font-size: 0.86rem; color: #5c636a; line-height: 1.45; }
+
+.signal-ai { border-color: #f5c2c7; background: #fff8f8; }
+.signal-ai .signal-dot { background: #dc3545; }
+.signal-human { border-color: #c3e6cb; background: #f7fcf8; }
+.signal-human .signal-dot { background: #2f9e44; }
+.signal-neutral .signal-dot { background: #adb5bd; }
+
+.analysis-markers {
+    margin: 12px 0 0;
+    font-size: 0.9rem;
+    color: #495057;
+}
+
+.analysis-details {
+    margin-top: 14px;
+    border-top: 1px dashed #dee2e6;
+    padding-top: 10px;
+}
+
+.analysis-details summary {
+    cursor: pointer;
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: #4a5fc1;
+}
+
+.analysis-details ul {
+    margin: 8px 0 0;
+    padding-left: 20px;
+    font-size: 0.86rem;
+    color: #5c636a;
+}
+
+.analysis-disclaimer {
+    margin: 14px 0 0;
+    font-size: 0.8rem;
+    line-height: 1.5;
+    color: #6c757d;
+}
+
+.analysis-elapsed {
+    margin: 8px 0 0;
+    font-size: 0.76rem;
+    color: #adb5bd;
+}
+
+.analysis-thumb-wrap {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 4px 0 14px;
+    padding: 8px;
+    border-radius: 10px;
+    background: #f8f9fa;
+    border: 1px solid #eef0f2;
+}
+
+.analysis-thumb {
+    width: 72px;
+    height: 56px;
+    object-fit: cover;
+    border-radius: 8px;
+    border: 1px solid #dee2e6;
+}
+
+.analysis-thumb-wrap figcaption {
+    font-size: 0.82rem;
+    color: #5c636a;
+    overflow-wrap: anywhere;
+}
+
+.analysis-loading-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 10px 0 6px;
+    color: #495057;
+    font-weight: 600;
+}
+
+.analysis-loading-row .spinner-border { color: #667eea; }
+
+.analysis-loading-meta {
+    margin: 0;
+    font-size: 0.84rem;
+    color: #6c757d;
+    overflow-wrap: anywhere;
+}
 
 .step-card {
     background: rgba(255, 255, 255, 0.9);
@@ -313,4 +564,8 @@ body {
     .navbar-collapse { width: 95%; }
     .compare-stage { min-height: 240px; }
     .compare-img { max-height: 360px; }
+    .analysis-card-head { flex-direction: column; }
+    .confidence-pill { white-space: normal; }
+    .analysis-card { padding: 16px; }
+    .edit-axes { grid-template-columns: 1fr; }
 }

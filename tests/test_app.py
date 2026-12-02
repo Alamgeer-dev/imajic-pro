@@ -6,10 +6,11 @@ import unittest
 from unittest.mock import patch
 
 import numpy as np
-from PIL import Image
+from PIL import Image, PngImagePlugin
 
 import enhancement
 from app import app
+import app as app_module
 
 
 def image_file(mode="RGB", size=(24, 24), fmt="PNG"):
@@ -243,6 +244,144 @@ class AutoEnhancementTest(unittest.TestCase):
                 }, content_type="multipart/form-data")
         self.assertEqual(response.status_code, 200)
         self.assertTrue(auto.called)
+
+
+class AnalysisApiTest(unittest.TestCase):
+    """The real-time analysis endpoint must be useful without over-claiming."""
+
+    def setUp(self):
+        app.config["TESTING"] = True
+        self.client = app.test_client()
+
+    def analyze(self, feature, buffer, filename):
+        buffer.seek(0)
+        return self.client.post(
+            "/api/analyze",
+            data={"feature": feature, "image": (buffer, filename)},
+            content_type="multipart/form-data",
+        )
+
+    @staticmethod
+    def png_with_text(key, value, size=(512, 512), colour=(90, 120, 150)):
+        buffer = io.BytesIO()
+        info = PngImagePlugin.PngInfo()
+        info.add_text(key, value)
+        Image.new("RGB", size, colour).save(buffer, "PNG", pnginfo=info)
+        return buffer
+
+    @staticmethod
+    def camera_jpeg():
+        exif = Image.Exif()
+        exif[271] = "Canon"
+        exif[272] = "EOS R6"
+        exif[36867] = "2024:05:01 10:00:00"
+        exif[33437] = 2.8
+        exif[33434] = 0.008
+        buffer = io.BytesIO()
+        Image.new("RGB", (800, 600), (120, 140, 160)).save(
+            buffer, "JPEG", exif=exif
+        )
+        return buffer
+
+    def test_generator_metadata_is_reported_as_ai(self):
+        buffer = self.png_with_text(
+            "parameters",
+            "Steps: 30, Sampler: Euler, CFG scale: 7, Seed: 1234, Size: 512x512",
+        )
+        response = self.analyze("detect_ai", buffer, "generated.png")
+        self.assertEqual(response.status_code, 200)
+        payload = response.get_json()
+        self.assertTrue(payload["ok"])
+        result = payload["result"]
+        self.assertEqual(result["verdict"], "ai")
+        self.assertGreaterEqual(result["confidence"], 90)
+        self.assertIn("generation parameters", result["markers"])
+        self.assertIsInstance(payload["elapsed_ms"], int)
+
+    def test_camera_metadata_is_not_called_ai(self):
+        response = self.analyze("detect_ai", self.camera_jpeg(), "camera.jpg")
+        self.assertEqual(response.status_code, 200)
+        result = response.get_json()["result"]
+        self.assertIn(result["verdict"], {"camera", "likely_human"})
+        self.assertGreaterEqual(result["confidence"], 60)
+
+    def test_plain_raster_is_inconclusive(self):
+        buffer = io.BytesIO()
+        Image.new("RGB", (640, 480), (100, 110, 120)).save(buffer, "PNG")
+        result = self.analyze("detect_ai", buffer, "plain.png").get_json()["result"]
+        self.assertEqual(result["verdict"], "inconclusive")
+        self.assertEqual(result["confidence"], 0)
+
+    def test_flat_graphic_at_generator_size_is_not_accused(self):
+        buffer = io.BytesIO()
+        Image.new("RGB", (1024, 1024), (250, 250, 250)).save(buffer, "PNG")
+        result = self.analyze("detect_ai", buffer, "logo.png").get_json()["result"]
+        self.assertNotIn(result["verdict"], {"ai", "likely_ai", "possibly_ai"})
+
+    def test_editable_reports_layers_and_axes(self):
+        psd = b"8BPS" + b"\x00" * 300
+        response = self.analyze("check_editable", io.BytesIO(psd), "design.psd")
+        self.assertEqual(response.status_code, 200)
+        result = response.get_json()["result"]
+        self.assertTrue(result["layered"])
+        self.assertIn("layered", result["verdict"].lower())
+        self.assertTrue(result["axes"])
+        self.assertTrue(any("Pixel editing" in axis["label"] for axis in result["axes"]))
+
+    def test_api_rejects_unknown_feature(self):
+        buffer = io.BytesIO()
+        Image.new("RGB", (64, 64)).save(buffer, "PNG")
+        response = self.analyze("not_a_check", buffer, "x.png")
+        self.assertEqual(response.status_code, 400)
+
+    def test_ssr_analysis_renders_evidence(self):
+        buffer = self.png_with_text("parameters", "Steps: 20, Seed: 9")
+        buffer.seek(0)
+        response = self.client.post(
+            "/",
+            data={"feature": "detect_ai", "image": (buffer, "generated.png")},
+            content_type="multipart/form-data",
+        )
+        html = response.get_data(as_text=True)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("analysis-verdict", html)
+        self.assertIn("Evidence", html)
+        self.assertIn("heuristic", html.lower())
+
+
+class ServerlessDownloadTest(unittest.TestCase):
+    """Serverless hosts must not depend on the in-memory result store."""
+
+    def setUp(self):
+        app.config["TESTING"] = True
+        self.client = app.test_client()
+
+    def test_processed_page_embeds_result_for_download(self):
+        image, filename = image_file()
+        with patch.object(app_module, "SERVERLESS", True):
+            response = self.client.post(
+                "/",
+                data={"image": (image, filename), "feature": "grayscale"},
+                content_type="multipart/form-data",
+            )
+        html = response.get_data(as_text=True)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("data:image/jpeg;base64,", html)
+        self.assertIn("download=", html)
+
+    def test_enhance_api_returns_inline_download(self):
+        image, filename = image_file(size=(40, 30))
+        with patch.object(app_module, "SERVERLESS", True):
+            with patch.object(enhancement, "TARGET_2K", 128):
+                response = self.client.post(
+                    "/api/enhance",
+                    data={"image": (image, filename), "mode": "2k"},
+                    content_type="multipart/form-data",
+                )
+        self.assertEqual(response.status_code, 200)
+        payload = response.get_json()
+        self.assertTrue(payload["ok"])
+        self.assertTrue(payload["download_data"].startswith("data:image/jpeg;base64,"))
 
 
 if __name__ == "__main__":

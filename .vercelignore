@@ -2,8 +2,15 @@ venv/
 .venv/
 .kilo/
 .git/
+.vercel/
 static/uploads/
 tests/
 __pycache__/
 *.pyc
+.env
+.env.*
+!.env.example
 *.md
+render.yaml
+railway.json
+Procfile

@@ -1,0 +1,72 @@
+{% macro analysis_card(report, feature_name) %}
+{% set verdict = report.verdict or 'info' %}
+{% set confidence = report.confidence or 0 %}
+{% set level = 'high' if confidence >= 85 else ('medium' if confidence >= 65 else ('low' if confidence else 'none')) %}
+<article class="analysis-card analysis-{{ verdict }}" data-verdict="{{ verdict }}">
+    <div class="analysis-card-head">
+        <div>
+            <p class="analysis-eyebrow">{{ feature_name }}</p>
+            <h3 class="analysis-verdict">{{ report.headline or report.verdict or report.likelihood }}</h3>
+        </div>
+        <span class="confidence-pill confidence-{{ level }}">
+            {% if confidence %}{{ confidence }}% · {{ report.confidence_label }}{% else %}{{ report.confidence_label }}{% endif %}
+        </span>
+    </div>
+
+    {% if confidence %}
+    <div class="confidence-track" role="img" aria-label="Confidence {{ confidence }} percent">
+        <div class="confidence-fill confidence-{{ level }}" style="width: {{ confidence }}%"></div>
+    </div>
+    {% endif %}
+
+    {% if report.summary %}<p class="analysis-summary">{{ report.summary }}</p>{% endif %}
+    {% if report.note %}<p class="analysis-summary">{{ report.note }}</p>{% endif %}
+
+    {% if report.lean and report.lean != 'none' and not confidence %}
+        <p class="analysis-lean">{{ report.lean_label }} — shown only as an observation, not a verdict.</p>
+    {% endif %}
+
+    {% if report.axes %}
+    <div class="edit-axes">
+        {% for axis in report.axes %}
+        <div class="edit-axis {{ 'is-ok' if axis.ok else 'is-no' }}">
+            <span>{{ axis.label }}</span>
+            <strong>{{ axis.value }}</strong>
+        </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    {% if report.signals %}
+    <h4 class="analysis-subhead">Evidence</h4>
+    <ul class="signal-list">
+        {% for signal in report.signals %}
+        <li class="signal signal-{{ signal.direction }}">
+            <span class="signal-dot" aria-hidden="true"></span>
+            <div>
+                <strong>{{ signal.label }}</strong>
+                <p>{{ signal.detail }}</p>
+            </div>
+        </li>
+        {% endfor %}
+    </ul>
+    {% endif %}
+
+    {% if report.markers %}
+        <p class="analysis-markers"><strong>Markers found:</strong> {{ report.markers|join(', ') }}</p>
+    {% endif %}
+
+    {% if report.details %}
+    <details class="analysis-details">
+        <summary>What the check read</summary>
+        <ul>
+            {% for detail in report.details %}<li>{{ detail }}</li>{% endfor %}
+        </ul>
+    </details>
+    {% endif %}
+
+    {% if report.disclaimer %}
+        <p class="analysis-disclaimer">{{ report.disclaimer }}</p>
+    {% endif %}
+</article>
+{% endmacro %}
