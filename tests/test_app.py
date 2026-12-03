@@ -44,6 +44,16 @@ class PublicPagesTest(unittest.TestCase):
         self.assertIn("Portrait Mode", detail.get_data(as_text=True))
         self.assertEqual(self.client.get("/features/not-a-feature").status_code, 404)
 
+    def test_public_url_is_derived_from_request_when_unset(self):
+        host = "https://imajic-pro-glx1.vercel.app"
+        with patch.object(app_module, "SITE_URL", ""):
+            html = self.client.get("/", base_url=host).get_data(as_text=True)
+            sitemap = self.client.get("/sitemap.xml", base_url=host).get_data(as_text=True)
+            robots = self.client.get("/robots.txt", base_url=host).get_data(as_text=True)
+        self.assertIn(f'href="{host}/"', html)
+        self.assertIn(f"<loc>{host}/</loc>", sitemap)
+        self.assertIn(f"Sitemap: {host}/sitemap.xml", robots)
+
     def test_robots_and_sitemap(self):
         robots = self.client.get("/robots.txt")
         self.assertEqual(robots.status_code, 200)

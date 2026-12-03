@@ -14,8 +14,8 @@ from xml.sax.saxutils import escape
 
 import numpy as np
 from flask import (
-    Flask, Response, abort, flash, jsonify, redirect, render_template,
-    request, url_for,
+    Flask, Response, abort, flash, has_request_context, jsonify, redirect,
+    render_template, request, url_for,
 )
 from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageOps
 from werkzeug.middleware.proxy_fix import ProxyFix
@@ -50,26 +50,40 @@ app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_port=1)
 
 # ---------- Configuration (all secrets/limits come from the environment) ----------
 app.secret_key = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
-SITE_URL = os.environ.get("SITE_URL", "http://localhost:5000").rstrip("/")
+# Serverless platforms cap request/response bodies at 4.5 MB and may route
+# each request to a different instance, so results are embedded in the page
+# instead of relying on the in-memory token store.
+SERVERLESS = bool(os.environ.get("VERCEL") or os.environ.get("SERVERLESS"))
+# Empty means "derive the public URL from the request", which keeps canonical
+# links correct on platforms where environment variables are not configured.
+SITE_URL = os.environ.get("SITE_URL", "").rstrip("/")
 GOOGLE_VERIFICATION = os.environ.get("GOOGLE_SITE_VERIFICATION", "")
 GOOGLE_ANALYTICS_ID = os.environ.get("GOOGLE_ANALYTICS_ID", "")
-MAX_UPLOAD_BYTES = int(os.environ.get("MAX_UPLOAD_BYTES", 12 * 1024 * 1024))
+MAX_UPLOAD_BYTES = int(os.environ.get(
+    "MAX_UPLOAD_BYTES", 4_200_000 if SERVERLESS else 12 * 1024 * 1024
+))
 MAX_IMAGE_PIXELS = 40_000_000
-# Serverless platforms return at most 4.5 MB and may route each request to a
-# different instance, so results are embedded in the page there instead of
-# relying on the in-memory token store.
-SERVERLESS = bool(os.environ.get("VERCEL") or os.environ.get("SERVERLESS"))
 MAX_OUTPUT_DIM = int(os.environ.get(
     "MAX_OUTPUT_DIM", 2048 if SERVERLESS else 4096
 ))
 PREVIEW_DIM = 900
-# Vercel returns at most 4.5 MB per response, so serverless deployments can
-# lower this (for example 82) to keep downloads under the limit.
-RESULT_JPEG_QUALITY = int(os.environ.get("RESULT_JPEG_QUALITY", 90))
+RESULT_JPEG_QUALITY = int(os.environ.get(
+    "RESULT_JPEG_QUALITY", 82 if SERVERLESS else 90
+))
 
 Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS
 app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_BYTES
 app.config["SITE_URL"] = SITE_URL
+
+
+def site_url():
+    """Public base URL, derived from the request when SITE_URL is unset."""
+    if SITE_URL:
+        return SITE_URL
+    if has_request_context():
+        return request.host_url.rstrip("/")
+    return "http://localhost:5000"
+
 
 ALLOWED_EXTENSIONS = {"png", "jpg", "jpeg", "gif", "bmp", "webp", "tiff"}
 # Analysis reads the file signature itself, so it can also inspect source
@@ -89,7 +103,7 @@ STORE_MAX = 60
 @app.context_processor
 def inject_site_context():
     return {
-        "site_url": SITE_URL,
+        "site_url": site_url(),
         "google_verification": GOOGLE_VERIFICATION,
         "google_analytics_id": GOOGLE_ANALYTICS_ID,
         "all_features": FEATURES,
@@ -599,7 +613,7 @@ def download_image(token):
 
 @app.route("/robots.txt")
 def robots():
-    body = f"User-agent: *\nAllow: /\n\nSitemap: {SITE_URL}/sitemap.xml\n"
+    body = f"User-agent: *\nAllow: /\n\nSitemap: {site_url()}/sitemap.xml\n"
     return Response(body, mimetype="text/plain")
 
 
@@ -610,7 +624,7 @@ def sitemap():
         f"/features/{slug}" for slug in list(FEATURE_BY_SLUG) + list(ANALYSIS_BY_SLUG)
     ]
     urls = "".join(
-        f"<url><loc>{escape(SITE_URL + path)}</loc>"
+        f"<url><loc>{escape(site_url() + path)}</loc>"
         f"<lastmod>{today}</lastmod><changefreq>weekly</changefreq>"
         f"<priority>{'1.0' if path == '/' else '0.7'}</priority></url>"
         for path in paths
