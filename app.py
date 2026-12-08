@@ -486,7 +486,7 @@ def api_enhance():
 
     preset = "auto_retouch"
     settings = dict(PRESETS[preset]["settings"])
-    # Frontend uses browser ONNX (Vercel Blob model). This API is fallback only.
+    # Frontend uses Real-ESRGAN ONNX from Vercel Blob (no API token). This API is fallback only.
     settings["preset"] = preset
     settings["mode"] = "2k"
     settings["quality_mode"] = "fast"

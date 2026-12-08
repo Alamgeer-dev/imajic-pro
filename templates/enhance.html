@@ -6,7 +6,7 @@
   <div class="section-header">
     <p class="eyebrow">Real-ESRGAN only</p>
     <h2 class="hero-title">One-click AI Enhance</h2>
-    <p class="hero-subtitle">Image upload karo. Vercel par uploaded Real-ESRGAN model se auto enhance hogi, output yahin show hoga.</p>
+    <p class="hero-subtitle">Image upload karo. Vercel Blob par uploaded Real-ESRGAN model se auto enhance/upscale hogi. Koi API token nahi.</p>
   </div>
 
   <div class="row g-4">
@@ -15,13 +15,14 @@
         <div class="card-body">
           <label class="form-label" for="enhanceImage">Upload image</label>
           <input class="form-control" type="file" id="enhanceImage" accept="image/png,image/jpeg,image/webp,image/*">
-          <div class="form-text">Sirf Real-ESRGAN model use hoga. Koi extra options nahi.</div>
+          <div class="form-text">Sirf Real-ESRGAN model. Koi extra options nahi. (No API token)</div>
 
           <div class="d-grid gap-2 mt-4">
             <button class="btn btn-primary btn-lg" id="enhanceBtn" type="button">Auto Enhance (Real-ESRGAN)</button>
           </div>
 
-          <div class="mt-3 small text-muted" id="modelStatus">Model: Real-ESRGAN x4 (Vercel/Blob)</div>
+          <div class="mt-3 small text-muted" id="modelStatus">Model: Real-ESRGAN x4 (Vercel Blob)</div>
+          <div class="mt-1 small text-muted">Large image par pehli baar model load hota hai, phir cache se fast. WebGPU ho to aur fast.</div>
 
           <div class="mt-3" id="progressArea" hidden>
             <div class="d-flex justify-content-between small mb-1">
@@ -100,6 +101,7 @@
   let ortReady = null;
   let onnxSession = null;
   let onnxSessionPromise = null;
+  let onnxProvider = 'wasm';
 
   function setProgress(percent, text) {
     progressArea.hidden = false;
@@ -166,6 +168,7 @@
     await ortReady;
     ort.env.wasm.wasmPaths = ORT_CDN;
     ort.env.wasm.numThreads = Math.min(4, (navigator.hardwareConcurrency || 2));
+    ort.env.wasm.simd = true;
     return ort;
   }
 
@@ -230,11 +233,22 @@
     onnxSessionPromise = (async () => {
       onProgress(2, 'Loading ONNX Runtime...');
       const ort = await ensureOrt();
-      onProgress(5, 'Loading Real-ESRGAN model (Vercel/Blob)...');
+      onProgress(5, 'Loading Real-ESRGAN model (Vercel Blob)...');
       const {buf: modelBuf, usedUrl} = await fetchModelWithProgress(ONNX_MODEL_URLS, (p, msg) => onProgress(5 + Math.round(p * 0.55), msg));
-      document.getElementById('modelStatus').textContent = 'Model: Real-ESRGAN x4 (' + (usedUrl.includes('blob.vercel') ? 'Vercel Blob' : (usedUrl.startsWith('/') ? 'Local app' : 'Remote')) + ')';
+      const sourceLabel = (usedUrl.includes('blob.vercel') ? 'Vercel Blob' : (usedUrl.startsWith('/') ? 'Local app' : 'Remote'));
+      document.getElementById('modelStatus').textContent = 'Model: Real-ESRGAN x4 (' + sourceLabel + ')';
       onProgress(62, 'Initializing Real-ESRGAN model...');
-      const sess = await ort.InferenceSession.create(modelBuf, { executionProviders: ['wasm'], graphOptimizationLevel: 'all' });
+      // Prefer WebGPU for speed; fall back to WASM. (No API token)
+      let sess = null;
+      const providers = ('gpu' in navigator) ? ['webgpu', 'wasm'] : ['wasm'];
+      for (const ep of providers) {
+        try {
+          sess = await ort.InferenceSession.create(modelBuf, { executionProviders: [ep], graphOptimizationLevel: 'all' });
+          onnxProvider = ep;
+          document.getElementById('modelStatus').textContent = 'Model: Real-ESRGAN x4 (' + sourceLabel + ', ' + ep.toUpperCase() + ')';
+          break;
+        } catch (e) { if (ep === providers[providers.length - 1]) throw e; }
+      }
       onnxSession = sess;
       return sess;
     })();
@@ -275,7 +289,7 @@
     const inputName = sess.inputNames[0];
     const outputName = sess.outputNames[0];
     const scale = 4;
-    const tile = 128;
+    const tile = (onnxProvider === 'webgpu') ? 192 : 128; // bigger tiles = fewer passes (faster) when GPU available
     const pad = 10;
     const sw = srcCanvas.width, sh = srcCanvas.height;
     const out = document.createElement('canvas');
@@ -323,8 +337,11 @@
 
   async function runRealEsrganOnnx(sourceImg, onProgress) {
     const sess = await ensureOnnxSession(onProgress);
-    // browser-safe input size; x4 upscale produces enhanced detail
-    const maxInput = 768;
+    // Adaptive input cap for speed on large images (still x4 upscale). No API token.
+    const maxSide = Math.max(sourceImg.naturalWidth || sourceImg.width, sourceImg.naturalHeight || sourceImg.height);
+    const maxInput = (onnxProvider === 'webgpu')
+      ? (maxSide >= 1600 ? 768 : (maxSide >= 1000 ? 1024 : 1280))
+      : (maxSide >= 1600 ? 384 : (maxSide >= 1000 ? 512 : 768));
     let sw = sourceImg.naturalWidth || sourceImg.width;
     let sh = sourceImg.naturalHeight || sourceImg.height;
     const inScale = Math.min(1, maxInput / Math.max(sw, sh));
@@ -337,7 +354,7 @@
     sctx.imageSmoothingEnabled = true; sctx.imageSmoothingQuality = 'high';
     sctx.drawImage(sourceImg, 0, 0, sw, sh);
 
-    onProgress(62, `Running Real-ESRGAN x4 on ${sw}x${sh}...`);
+    onProgress(62, `Running Real-ESRGAN x4 on ${sw}x${sh} (${onnxProvider.toUpperCase()})...`);
     const up = await runOnnxUpscaleTile(sess, src, onProgress);
     onProgress(100, 'Real-ESRGAN complete');
     return up;
@@ -362,7 +379,7 @@
       afterImg.src = dataUrl;
       beforeImg.src = beforeUrl || currentImage.src;
       resultInfo.className = 'alert alert-success mt-3 mb-0';
-      resultInfo.innerHTML = `<strong>Done.</strong> Real-ESRGAN enhanced output: ${out.width} x ${out.height}px. <span class="text-muted">Before/After slider use karo.</span>`;
+      resultInfo.innerHTML = `<strong>Done.</strong> Real-ESRGAN enhanced output: ${out.width} x ${out.height}px. <span class="text-muted">Before/After slider use karo. (No API token)</span>`;
       resultInfo.hidden = false;
       downloadLink.href = dataUrl;
       downloadLink.download = 'imajic-realesrgan-enhanced.jpg';

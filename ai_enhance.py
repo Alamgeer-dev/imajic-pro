@@ -128,18 +128,18 @@ def enhance_with_ai(img, settings, progress=None):
             "AI enhancement not configured. Add REPLICATE_API_TOKEN in environment (Vercel Project Settings > Environment Variables)."
         )
 
-    mode = settings.get("mode", "2k")
-    target = 2048 if mode == "2k" else 3840
+    mode = settings.get("mode", "4k")
+    target = 3840 if mode == "4k" else 2048
     preset = settings.get("preset", "auto_retouch")
     face_restore = settings.get("face_restore")
     if face_restore is None:
-        face_restore = preset in ("auto_retouch", "portrait", "face_beauty")
-    face_model = (settings.get("face_model") or "codeformer").lower()
+        face_restore = False  # Real-ESRGAN only by default
+    face_model = (settings.get("face_model") or "none").lower()
 
     current = img.convert("RGB")
-    # Keep upload reasonably small for API latency / Vercel.
+    # For "full quality" keep original resolution when reasonable; cap extreme sizes for API safety.
     input_img = current.copy()
-    max_in = 1280 if mode == "4k" else 1536
+    max_in = int(os.environ.get("AI_MAX_INPUT", "4096"))
     if max(input_img.size) > max_in:
         input_img.thumbnail((max_in, max_in), Image.Resampling.LANCZOS)
 
