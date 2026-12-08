@@ -534,7 +534,11 @@
     qm.addEventListener('change', syncAiUi); syncAiUi();
 
     // ---- Real-ESRGAN ONNX (browser) ----
-    const ONNX_MODEL_URL = 'https://huggingface.co/facefusion/models-3.0.0/resolve/main/real_esrgan_x4.onnx?download=true';
+    // Prefer local project-hosted model (same origin), fallback to Hugging Face.
+    const ONNX_MODEL_URLS = [
+        '/static/models/real_esrgan_x4.onnx',
+        'https://huggingface.co/facefusion/models-3.0.0/resolve/main/real_esrgan_x4.onnx?download=true'
+    ];
     const ORT_CDN = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/';
     let ortReady = null;
     let onnxSession = null;
@@ -560,20 +564,31 @@
         return ort;
     }
 
-    async function fetchModelWithProgress(url, onProgress) {
+    async function fetchModelWithProgress(urls, onProgress) {
         const cacheName = 'imajic-onnx-v1';
+        const urlList = Array.isArray(urls) ? urls : [urls];
         if (window.caches) {
-            try {
-                const cache = await caches.open(cacheName);
-                const cached = await cache.match(url);
-                if (cached) {
-                    onProgress(100, 'Model loaded from browser cache');
-                    return await cached.arrayBuffer();
-                }
-            } catch (e) { /* ignore */ }
+            for (const url of urlList) {
+                try {
+                    const cache = await caches.open(cacheName);
+                    const cached = await cache.match(url);
+                    if (cached) {
+                        onProgress(100, 'Model loaded from browser cache');
+                        return await cached.arrayBuffer();
+                    }
+                } catch (e) { /* ignore */ }
+            }
         }
-        const res = await fetch(url);
-        if (!res.ok) throw new Error('Model download failed: HTTP ' + res.status);
+        let res = null, usedUrl = urlList[0], lastErr = null;
+        for (const url of urlList) {
+            try {
+                onProgress(1, 'Loading Real-ESRGAN model...');
+                const r = await fetch(url);
+                if (!r.ok) throw new Error('HTTP ' + r.status);
+                res = r; usedUrl = url; break;
+            } catch (e) { lastErr = e; }
+        }
+        if (!res) throw new Error('Model download failed. ' + (lastErr ? lastErr.message : ''));
         const total = Number(res.headers.get('content-length') || 0);
         const reader = res.body.getReader();
         const chunks = [];
@@ -592,7 +607,7 @@
         if (window.caches) {
             try {
                 const cache = await caches.open(cacheName);
-                await cache.put(url, new Response(buf.buffer.slice(0), {headers: {'Content-Type': 'application/octet-stream'}}));
+                await cache.put(usedUrl, new Response(buf.buffer.slice(0), {headers: {'Content-Type': 'application/octet-stream'}}));
             } catch (e) { /* ignore */ }
         }
         return buf.buffer;
@@ -604,8 +619,8 @@
         onnxSessionPromise = (async () => {
             onProgress(2, 'Loading ONNX Runtime...');
             const ort = await ensureOrt();
-            onProgress(5, 'Downloading Real-ESRGAN ONNX model (first time only)...');
-            const modelBuf = await fetchModelWithProgress(ONNX_MODEL_URL, (p, msg) => {
+            onProgress(5, 'Loading Real-ESRGAN ONNX model (first time only)...');
+            const modelBuf = await fetchModelWithProgress(ONNX_MODEL_URLS, (p, msg) => {
                 onProgress(5 + Math.round(p * 0.55), msg);
             });
             onProgress(62, 'Initializing Real-ESRGAN model...');
