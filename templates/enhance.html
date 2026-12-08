@@ -93,9 +93,10 @@
                     </div>
                 </div>
 
-                <button type="button" class="btn btn-primary w-100" id="enhanceBtn">Auto Enhance now</button>
+                <button type="button" class="btn btn-success w-100" id="realtimeBtn">Real-time Enhance + Upscale (instant)</button>
+                <button type="button" class="btn btn-outline-primary w-100 mt-2" id="enhanceBtn">HD Enhance on Server</button>
                 <div class="form-text mt-1">
-                    One click runs auto clear, auto adjust, retouch and upscale. Move any slider to override the automatic value.
+                    <strong>Real-time</strong> enhances and upscales instantly in your browser (Remini/CapCut-style). <strong>HD Server</strong> runs the full server pipeline.
                 </div>
 
                 <div class="mt-3" id="progressArea" hidden>
@@ -215,25 +216,96 @@
         });
     }
 
+    function clampNum(n, a, b){ return Math.max(a, Math.min(b, n)); }
+
+    function applyAutoLevels(ctx, w, h, strength) {
+        const img = ctx.getImageData(0,0,w,h);
+        const d = img.data;
+        let min=255, max=0;
+        for (let i=0;i<d.length;i+=16){ const y=(d[i]*0.2126+d[i+1]*0.7152+d[i+2]*0.0722); if(y<min)min=y; if(y>max)max=y; }
+        if (max-min < 10) return;
+        const scale = 255/(max-min);
+        const s = strength ?? 0.65;
+        for (let i=0;i<d.length;i+=4){
+            d[i] = clampNum(d[i]*(1-s) + ((d[i]-min)*scale)*s,0,255);
+            d[i+1] = clampNum(d[i+1]*(1-s) + ((d[i+1]-min)*scale)*s,0,255);
+            d[i+2] = clampNum(d[i+2]*(1-s) + ((d[i+2]-min)*scale)*s,0,255);
+        }
+        ctx.putImageData(img,0,0);
+    }
+
+    function renderEnhanced(targetW, targetH, opts={}) {
+        if (!currentImage) return null;
+        const v = sliderValues();
+        const w = Math.max(1, Math.round(targetW));
+        const h = Math.max(1, Math.round(targetH));
+        const c = document.createElement('canvas');
+        c.width = w; c.height = h;
+        const ctx = c.getContext('2d');
+        const contrast = 1 + v.clarity / 100 * 0.35;
+        const saturate = 1 + v.vibrance / 100 * 0.55;
+        const brightness = 1 + (v.warmth / 100) * 0.06;
+        const blur = (opts.preview ? 0.4 : 0.2) + v.skin / 100 * 0.8;
+        let sw = currentImage.width, sh = currentImage.height;
+        let tmp = document.createElement('canvas');
+        tmp.width = sw; tmp.height = sh;
+        let tctx = tmp.getContext('2d');
+        tctx.drawImage(currentImage,0,0,sw,sh);
+        while (sw*2 < w || sh*2 < h) {
+            const nw = Math.min(w, sw*2), nh = Math.min(h, sh*2);
+            const n = document.createElement('canvas'); n.width=nw; n.height=nh;
+            const nctx=n.getContext('2d'); nctx.imageSmoothingEnabled=true; nctx.imageSmoothingQuality='high';
+            nctx.drawImage(tmp,0,0,nw,nh); tmp=n; sw=nw; sh=nh;
+        }
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.filter = `contrast(${contrast}) saturate(${saturate}) brightness(${brightness}) blur(${blur}px)`;
+        ctx.drawImage(tmp, 0, 0, w, h);
+        ctx.filter = 'none';
+        applyAutoLevels(ctx, w, h, 0.55);
+        const sharp = v.sharpen / 100;
+        if (sharp > 0.01) {
+            const blurC = document.createElement('canvas'); blurC.width=w; blurC.height=h;
+            const bctx = blurC.getContext('2d');
+            bctx.filter = 'blur(1px)'; bctx.drawImage(c,0,0);
+            ctx.globalAlpha = Math.min(0.8, sharp*0.9);
+            ctx.globalCompositeOperation = 'overlay';
+            ctx.drawImage(blurC,0,0);
+            ctx.globalCompositeOperation = 'source-over';
+            ctx.globalAlpha = Math.min(0.35, sharp*0.35);
+            ctx.drawImage(c,0,0);
+            ctx.globalAlpha = 1;
+        }
+        if (v.warmth !== 0) {
+            ctx.globalAlpha = Math.min(0.18, Math.abs(v.warmth)/300);
+            ctx.fillStyle = v.warmth > 0 ? '#ffb36b' : '#6bb7ff';
+            ctx.fillRect(0,0,w,h);
+            ctx.globalAlpha = 1;
+        }
+        if (v.denoise > 40) {
+            ctx.globalAlpha = Math.min(0.18, (v.denoise-40)/400);
+            ctx.filter = 'blur(0.6px)';
+            ctx.drawImage(c,0,0);
+            ctx.filter='none'; ctx.globalAlpha=1;
+        }
+        return c;
+    }
+
     function livePreview() {
         if (!currentImage || !canvas) return;
         rafPending = false;
-        const v = sliderValues();
-        const maxW = 900;
+        const maxW = 1000;
         const scale = Math.min(1, maxW / currentImage.width);
         const w = Math.max(1, Math.round(currentImage.width * scale));
         const h = Math.max(1, Math.round(currentImage.height * scale));
-        canvas.width = w;
-        canvas.height = h;
+        const out = renderEnhanced(w, h, {preview:true});
+        if (!out) return;
+        canvas.width = w; canvas.height = h;
         canvas.hidden = false;
         afterLayer.style.display = 'none';
         const ctx = canvas.getContext('2d');
-        const contrast = 1 + v.clarity / 100 * 0.28;
-        const saturate = 1 + v.vibrance / 100 * 0.45;
-        const blur = v.skin / 100 * 0.7;
-        ctx.filter = `contrast(${contrast}) saturate(${saturate}) blur(${blur}px)`;
-        ctx.drawImage(currentImage, 0, 0, w, h);
-        ctx.filter = 'none';
+        ctx.clearRect(0,0,w,h);
+        ctx.drawImage(out,0,0);
     }
 
     function schedulePreview() {
@@ -312,6 +384,57 @@
     }));
     compareRange.addEventListener('input', updateCompare);
 
+    function targetSize() {
+        const mode = document.getElementById('mode').value;
+        const longEdge = mode === '4k' ? 3840 : 2048;
+        const w = currentImage ? currentImage.width : 1;
+        const h = currentImage ? currentImage.height : 1;
+        const scale = Math.max(1, longEdge / Math.max(w,h));
+        return { w: Math.round(w*scale), h: Math.round(h*scale), mode, longEdge };
+    }
+
+    document.getElementById('realtimeBtn').addEventListener('click', function () {
+        if (!currentImage) {
+            enhanceError.textContent = 'Please choose an image first.';
+            enhanceError.hidden = false;
+            return;
+        }
+        enhanceError.hidden = true;
+        progressArea.hidden = false;
+        setProgress(15, 'Enhancing in browser…');
+        setTimeout(() => {
+            try {
+                const t = targetSize();
+                // keep browser real-time responsive; 2K default, 4K capped for safety
+                const maxEdge = t.mode === '4k' ? 3840 : 2560;
+                const scale = Math.min(1, maxEdge / Math.max(t.w, t.h));
+                const tw = Math.round(t.w*scale), th = Math.round(t.h*scale);
+                setProgress(45, 'Upscaling to ' + tw + '×' + th + '…');
+                const out = renderEnhanced(tw, th, {preview:false});
+                if (!out) throw new Error('Could not render image.');
+                setProgress(85, 'Finalizing…');
+                const dataUrl = out.toDataURL('image/jpeg', 0.92);
+                canvas.hidden = true;
+                afterLayer.style.display = 'block';
+                afterImg.src = dataUrl;
+                compareRange.value = 100;
+                updateCompare();
+                compareControls.hidden = false;
+                resultInfo.hidden = false;
+                stopFakeProgress();
+                const presetName = presets[presetSelect.value].label;
+                resultInfo.innerHTML =
+                    '<strong>' + presetName + '</strong> · ' + t.mode.toUpperCase() +
+                    ' result ' + tw + ' × ' + th + ' px · real-time (browser) · auto clear & adjust · ' +
+                    '<a href="' + dataUrl + '" download="imajic-enhanced.jpg">Download enhanced image</a>';
+            } catch (err) {
+                progressArea.hidden = true;
+                enhanceError.textContent = (err && err.message) ? err.message : 'Real-time enhancement failed.';
+                enhanceError.hidden = false;
+            }
+        }, 30);
+    });
+
     document.getElementById('enhanceBtn').addEventListener('click', async function () {
         if (!fileInput.files[0]) {
             enhanceError.textContent = 'Please choose an image first.';
@@ -328,8 +451,6 @@
         form.append('preset', presetSelect.value);
         form.append('quality_mode', document.getElementById('qualityMode').value);
         form.append('model', document.getElementById('modelSelect').value);
-        // Send only the sliders the user actually changed, so the server can
-        // auto-fill the rest from the image (Auto Retouch / Auto Clear & Adjust).
         const defaults = presets[presetSelect.value].settings;
         Object.entries(sliderValues()).forEach(([key, value]) => {
             if (defaults[key] === undefined || Number(defaults[key]) !== value) {
@@ -363,7 +484,7 @@
         } catch (error) {
             if (progressTimer) clearInterval(progressTimer);
             progressArea.hidden = true;
-            enhanceError.textContent = error.message;
+            enhanceError.textContent = (error.message || 'Enhancement failed.') + ' Tip: use “Real-time Enhance + Upscale (instant)”.';
             enhanceError.hidden = false;
         }
     });
