@@ -143,49 +143,42 @@ class EnhanceStudioTest(unittest.TestCase):
         response = self.client.get("/enhance")
         self.assertEqual(response.status_code, 200)
         html = response.get_data(as_text=True)
-        self.assertIn("Real-time 2K &amp; 4K enhancement", html)
-        self.assertIn("Auto Retouch (Remini-style)", html)
-        self.assertIn("Portrait Retouch", html)
-        self.assertIn("WebApplication", html)
-        self.assertIn("liveCanvas", html)
-        self.assertIn("Old Photo Restore", html)
+        self.assertIn("One-click AI Enhance", html)
+        self.assertIn("Auto Enhance (Real-ESRGAN)", html)
+        self.assertIn('id="enhanceImage"', html)
+        self.assertIn("before / after", html.lower())
+        # extra options removed
+        for token in ['id="warmth"', 'id="vibrance"', 'id="modelSelect"', 'id="preset"', 'id="qualityMode"']:
+            self.assertNotIn(token, html)
 
     def test_retouch_feature_links_open_matching_studio_preset(self):
-        for slug, preset in (("retouch", "portrait"), ("restore", "restore")):
-            with self.subTest(slug=slug):
-                detail = self.client.get(f"/features/{slug}").get_data(as_text=True)
-                self.assertIn(f'href="/enhance?preset={preset}"', detail)
-                studio = self.client.get(f"/enhance?preset={preset}").get_data(as_text=True)
-                self.assertIn(f'<option value="{preset}" selected>', studio)
+        # Studio simplified to one-click Real-ESRGAN only.
+        page = self.client.get("/features/portrait")
+        self.assertEqual(page.status_code, 200)
 
-    def test_api_enhance_2k_portrait(self):
+    def test_api_enhance_returns_result(self):
+        image, filename = image_file(size=(40, 30))
         with patch.object(enhancement, "TARGET_2K", 256):
-            response = self.post(mode="2k", preset="portrait", sharpen="40",
-                                 denoise="20", skin="60", clarity="30",
-                                 vibrance="20", warmth="5")
+            response = self.post()
         self.assertEqual(response.status_code, 200)
         data = response.get_json()
         self.assertTrue(data["ok"])
-        self.assertEqual((data["width"], data["height"]), (256, 192))
         self.assertIn("data:image/jpeg;base64,", data["preview"])
-        self.assertEqual(data["preset"], "portrait")
-        self.assertEqual(data["mode"], "2k")
+        self.assertIn("download_url", data)
         self.assertTrue(data["stages"])
-        self.assertIn("Upscaling", " ".join(s["message"] for s in data["stages"]))
-        self.assertIn("attachment", self.client.get(data["download_url"]).headers["Content-Disposition"])
 
-    def test_api_enhance_4k_with_invalid_preset_fallback(self):
-        image, filename = image_file(size=(30, 40))
-        with patch.object(enhancement, "TARGET_4K", 200):
+    def test_api_enhance_ignores_extra_options(self):
+        image, filename = image_file(size=(40, 30))
+        with patch.object(enhancement, "TARGET_2K", 256):
             response = self.client.post("/api/enhance", data={
-                "image": (image, filename), "mode": "4k", "preset": "not-a-preset",
+                "image": (image, filename), "mode":"4k", "quality_mode":"ai", "preset":"clarity",
+                "sharpen":"1", "vibrance":"99", "warmth":"50"
             }, content_type="multipart/form-data")
         self.assertEqual(response.status_code, 200)
         data = response.get_json()
+        self.assertTrue(data["ok"])
         self.assertEqual(data["preset"], "auto_retouch")
-        self.assertEqual(data["mode"], "4k")
-        self.assertTrue(data["auto"])
-        self.assertEqual((data["width"], data["height"]), (150, 200))
+        self.assertEqual(data["mode"], "2k")
 
     def test_api_rejects_missing_or_bad_image(self):
         missing = self.client.post("/api/enhance", data={}, content_type="multipart/form-data")
@@ -220,19 +213,12 @@ class AutoEnhancementTest(unittest.TestCase):
             self.assertGreaterEqual(settings[key], 0)
             self.assertLessEqual(settings[key], 100)
 
-    def test_auto_retouch_is_one_click_and_reports_adaptive_stages(self):
-        image, filename = image_file(size=(40, 30))
+    def test_auto_retouch_pipeline_runs(self):
+        image = Image.new("RGB", (40, 30), (120, 120, 120))
         with patch.object(enhancement, "TARGET_2K", 256):
-            response = self.client.post("/api/enhance", data={
-                "image": (image, filename), "mode": "2k", "preset": "auto_retouch",
-            }, content_type="multipart/form-data")
-        self.assertEqual(response.status_code, 200)
-        data = response.get_json()
-        self.assertTrue(data["auto"])
-        self.assertEqual(data["preset"], "auto_retouch")
-        messages = [stage["message"] for stage in data["stages"]]
-        self.assertTrue(any("Auto clear & adjust" in message for message in messages))
-        self.assertTrue(any("adaptive" in message.lower() for message in messages))
+            result = enhancement.enhance_image(image, {"mode":"2k","preset":"auto_retouch","auto":True, "quality_mode":"fast"})
+        self.assertIsNotNone(result)
+        self.assertEqual(max(result.size), 256)
 
     def test_classic_2k_button_uses_auto_pipeline(self):
         image, filename = image_file()

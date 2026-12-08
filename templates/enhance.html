@@ -1,875 +1,379 @@
 {% extends "base.html" %}
-
-{% block title %}Real-Time 2K & 4K Enhancement Studio — ImageMagic Pro{% endblock %}
-{% block description %}Enhance photos instantly to 2K or 4K with live preview, AI-style portrait retouch, denoise and clarity. See before/after in real time.{% endblock %}
-{% block canonical %}{{ site_url }}/enhance{% endblock %}
-{% block og_title %}Real-Time 2K & 4K Enhancement Studio{% endblock %}
-{% block og_description %}Live preview upscaling, portrait retouch and old photo restore powered by Flask, Pillow and NumPy.{% endblock %}
-{% block twitter_title %}Real-Time 2K & 4K Enhancement Studio{% endblock %}
-{% block twitter_description %}Live preview upscaling and Remini-style retouch.{% endblock %}
+{% block title %}Real-ESRGAN Auto Enhance — {{ site_name }}{% endblock %}
 
 {% block content %}
-<section class="hero-card hero-card-small">
-    <h2 class="hero-title">Real-time 2K &amp; 4K enhancement</h2>
-    <p class="hero-copy">
-        Drag the sliders to see a live preview, then let the server refine your photo.
-        Choose a preset for Remini-style portrait retouch, old photo restore or a pure clarity boost.
-    </p>
-    <a class="btn btn-light" href="{{ url_for('features') }}">Browse all 18 tools</a>
-</section>
+<section class="section">
+  <div class="section-header">
+    <p class="eyebrow">Real-ESRGAN only</p>
+    <h2 class="hero-title">One-click AI Enhance</h2>
+    <p class="hero-subtitle">Image upload karo. Vercel par uploaded Real-ESRGAN model se auto enhance hogi, output yahin show hoga.</p>
+  </div>
 
-<div class="row">
-    <!-- Controls -->
+  <div class="row g-4">
     <div class="col-lg-4">
-        <div class="card">
-            <div class="card-header"><h3 class="h5 mb-0">Enhance settings</h3></div>
-            <div class="card-body">
-                <div class="mb-3">
-                    <label class="form-label" for="enhanceImage">Select image</label>
-                    <input type="file" class="form-control" id="enhanceImage" accept="image/*" required>
-                </div>
+      <div class="card h-100">
+        <div class="card-body">
+          <label class="form-label" for="enhanceImage">Upload image</label>
+          <input class="form-control" type="file" id="enhanceImage" accept="image/png,image/jpeg,image/webp,image/*">
+          <div class="form-text">Sirf Real-ESRGAN model use hoga. Koi extra options nahi.</div>
 
-                <div class="mb-3">
-                    <label class="form-label" for="mode">Output size</label>
-                    <select class="form-select" id="mode">
-                        <option value="2k" selected>2K - {{ target_2k }}px (real-time)</option>
-                        <option value="4k">4K - {{ target_4k }}px (HD)</option>
-                    </select>
-                </div>
+          <div class="d-grid gap-2 mt-4">
+            <button class="btn btn-primary btn-lg" id="enhanceBtn" type="button">Auto Enhance (Real-ESRGAN)</button>
+          </div>
 
-                <div class="mb-3">
-                    <label class="form-label" for="qualityMode">Enhance mode</label>
-                    <select class="form-select" id="qualityMode">
-                        <option value="fast" selected>Real-time (fast, browser)</option>
-                        <option value="onnx">Real-ESRGAN ONNX (browser AI, real detail)</option>
-                        <option value="balanced">Balanced (server classic)</option>
-                        <option value="ai">AI HD Cloud (Real-ESRGAN + Face Restore API)</option>
-                    </select>
-                    <div class="form-text" id="modeNote">ONNX mode runs Real-ESRGAN inside your browser (no API token). First run downloads the model (~67MB, then cached).</div>
-                </div>
+          <div class="mt-3 small text-muted" id="modelStatus">Model: Real-ESRGAN x4 (Vercel/Blob)</div>
 
-                <div class="mb-3" id="faceModelWrap">
-                    <label class="form-label" for="faceModel">AI face restore</label>
-                    <select class="form-select" id="faceModel">
-                        <option value="codeformer" selected>CodeFormer (natural, recommended)</option>
-                        <option value="gfpgan">GFPGAN (alternative)</option>
-                        <option value="none">No face restore</option>
-                    </select>
-                </div>
-
-                <div class="mb-3">
-                    <label class="form-label" for="modelSelect">Upscale model (attached)</label>
-                    <select class="form-select" id="modelSelect">
-                        {% for m in model_info.all_models %}
-                        <option value="{{ m.id }}" {% if m.id == model_info.selected %}selected{% endif %}>{{ m.name }} {% if m.attached %}(attached){% else %}(missing){% endif %}</option>
-                        {% endfor %}
-                        <option value="">Fast Lanczos (built-in fallback)</option>
-                    </select>
-                    <div class="form-text" id="modelNote">Attached models: {{ model_info.attached_models|length }}. Real-time uses attached model when supported; otherwise fast fallback with same retouch.</div>
-                </div>
-
-                <div class="mb-3">
-                    <label class="form-label" for="preset">Enhancement preset</label>
-                    <select class="form-select" id="preset">
-                        {% for key, item in presets.items() %}
-                        <option value="{{ key }}" {% if key == selected_preset %}selected{% endif %}>{{ item.label }}</option>
-                        {% endfor %}
-                    </select>
-                    <div class="form-text" id="presetDescription">{{ presets[selected_preset].description }}</div>
-                </div>
-
-                <div class="enhance-sliders">
-                    <div class="mb-2">
-                        <label class="form-label" for="sharpen">Sharpen <span class="slider-value" id="sharpenValue">45</span></label>
-                        <input type="range" class="form-range" id="sharpen" min="0" max="100" value="45">
-                    </div>
-                    <div class="mb-2">
-                        <label class="form-label" for="denoise">Denoise <span class="slider-value" id="denoiseValue">25</span></label>
-                        <input type="range" class="form-range" id="denoise" min="0" max="100" value="25">
-                    </div>
-                    <div class="mb-2">
-                        <label class="form-label" for="skin">Skin retouch <span class="slider-value" id="skinValue">15</span></label>
-                        <input type="range" class="form-range" id="skin" min="0" max="100" value="15">
-                    </div>
-                    <div class="mb-2">
-                        <label class="form-label" for="clarity">Clarity <span class="slider-value" id="clarityValue">35</span></label>
-                        <input type="range" class="form-range" id="clarity" min="0" max="100" value="35">
-                    </div>
-                    <div class="mb-2">
-                        <label class="form-label" for="vibrance">Vibrance <span class="slider-value" id="vibranceValue">30</span></label>
-                        <input type="range" class="form-range" id="vibrance" min="0" max="100" value="30">
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label" for="warmth">Warmth <span class="slider-value" id="warmthValue">5</span></label>
-                        <input type="range" class="form-range" id="warmth" min="-50" max="50" value="5">
-                    </div>
-                </div>
-
-                <button type="button" class="btn btn-success w-100" id="realtimeBtn">Real-time Enhance + Upscale (instant)</button>
-                <button type="button" class="btn btn-outline-primary w-100 mt-2" id="enhanceBtn">HD Enhance on Server</button>
-                <div class="form-text mt-1">
-                    <strong>Real-time</strong> enhances and upscales instantly in your browser (Remini/CapCut-style). <strong>HD Server</strong> runs the full server pipeline.
-                </div>
-
-                <div class="mt-3" id="progressArea" hidden>
-                    <div class="d-flex justify-content-between small mb-1">
-                        <span id="progressText">Preparing…</span>
-                        <span id="progressPercent">0%</span>
-                    </div>
-                    <div class="progress" style="height: 8px;">
-                        <div class="progress-bar progress-bar-striped progress-bar-animated"
-                             id="progressBar" role="progressbar" style="width: 0%"></div>
-                    </div>
-                </div>
-
-                <div class="alert alert-danger mt-3" id="enhanceError" hidden></div>
-
-                {% if not face_retouch %}
-                <p class="small text-muted mt-3 mb-0">
-                    Tip: install OpenCV locally (<code>pip install opencv-python-headless</code>)
-                    to enable face-aware retouch. The browser and Vercel fallback still works without it.
-                </p>
-                {% endif %}
+          <div class="mt-3" id="progressArea" hidden>
+            <div class="d-flex justify-content-between small mb-1">
+              <span id="progressText">Preparing...</span>
+              <span id="progressPercent">0%</span>
             </div>
+            <div class="progress" style="height: 10px;">
+              <div class="progress-bar progress-bar-striped progress-bar-animated" id="progressBar" role="progressbar" style="width:0%"></div>
+            </div>
+          </div>
+
+          <div class="alert alert-danger mt-3 mb-0" id="enhanceError" hidden></div>
+          <div class="alert alert-success mt-3 mb-0" id="resultInfo" hidden></div>
         </div>
+      </div>
     </div>
 
-    <!-- Live preview / result -->
     <div class="col-lg-8">
-        <div class="card">
-            <div class="card-header d-flex justify-content-between align-items-center">
-                <h3 class="h5 mb-0">Live preview &amp; before/after</h3>
-                <span class="badge bg-success" id="liveBadge">Live preview on</span>
-            </div>
-            <div class="card-body">
-                <div class="compare-stage" id="compareStage">
-                    <img id="beforeImg" alt="Before enhancement" class="compare-img">
-                    <div class="compare-after" id="afterLayer">
-                        <img id="afterImg" alt="After enhancement" class="compare-img">
-                    </div>
-                    <canvas id="liveCanvas" class="compare-img" hidden></canvas>
-                    <div class="compare-empty" id="compareEmpty">
-                        Choose an image to start the live preview.
-                    </div>
-                </div>
+      <div class="card h-100">
+        <div class="card-body">
+          <div class="d-flex justify-content-between align-items-center mb-2">
+            <h3 class="h6 mb-0">Output (Before / After)</h3>
+            <span class="badge text-bg-light" id="statusBadge">Ready</span>
+          </div>
 
-                <div class="mt-3" id="compareControls" hidden>
-                    <label class="form-label" for="compareRange">Reveal enhanced result</label>
-                    <input type="range" class="form-range" id="compareRange" min="0" max="100" value="100">
-                    <div class="d-flex justify-content-between small text-muted">
-                        <span>Before</span><span>After</span>
-                    </div>
-                </div>
+          <div class="compare-stage" id="compareStage">
+            <img id="beforeImg" alt="Before" class="compare-img" />
+            <img id="afterImg" alt="After" class="compare-img compare-after-img" hidden />
+            <div class="compare-empty" id="compareEmpty">Upload an image to start</div>
+          </div>
 
-                <div class="alert alert-info mt-3 small mb-0" id="resultInfo" hidden></div>
-            </div>
+          <div class="mt-3" id="compareControls" hidden>
+            <label class="form-label small" for="compareRange">Before / After</label>
+            <input type="range" class="form-range" id="compareRange" min="0" max="100" value="50">
+          </div>
+
+          <div class="mt-3 d-flex gap-2 flex-wrap">
+            <a id="downloadLink" class="btn btn-outline-primary btn-sm disabled" href="#" download="imajic-realesrgan.jpg" aria-disabled="true">Download output</a>
+          </div>
         </div>
+      </div>
     </div>
-</div>
-
-<section class="mt-5">
-    <h3 class="section-title">Enhancement presets explained</h3>
-    <div class="row">
-        {% for key, item in presets.items() %}
-            <div class="col-md-6 col-lg-3">
-                <article class="card feature-card h-100">
-                    <div class="card-body">
-                        <h4 class="h6">{{ item.label }}</h4>
-                        <p class="small">{{ item.description }}</p>
-                    </div>
-                </article>
-            </div>
-        {% endfor %}
-    </div>
-    <p class="small text-muted mt-3" id="modelFootnote">
-        <strong>Real-ESRGAN ONNX (Browser AI)</strong> runs a real super-resolution model in your browser for actual detail enhancement (no API token). First use downloads the model.
-        <strong>AI HD Cloud</strong> uses Replicate API (needs <code>REPLICATE_API_TOKEN</code>). Fast modes use classical enhancement.
-    </p>
+  </div>
 </section>
-
-<script type="application/json" id="presetData">{{ presets|tojson }}</script>
 {% endblock %}
 
 {% block scripts %}
 <script>
-(function () {
-    const presets = JSON.parse(document.getElementById('presetData').textContent);
-    const fileInput = document.getElementById('enhanceImage');
-    const beforeImg = document.getElementById('beforeImg');
-    const afterImg = document.getElementById('afterImg');
-    const afterLayer = document.getElementById('afterLayer');
-    const canvas = document.getElementById('liveCanvas');
-    const empty = document.getElementById('compareEmpty');
-    const compareControls = document.getElementById('compareControls');
-    const compareRange = document.getElementById('compareRange');
-    const resultInfo = document.getElementById('resultInfo');
-    const progressArea = document.getElementById('progressArea');
-    const progressBar = document.getElementById('progressBar');
-    const progressText = document.getElementById('progressText');
-    const progressPercent = document.getElementById('progressPercent');
-    const enhanceError = document.getElementById('enhanceError');
-    const presetSelect = document.getElementById('preset');
-    const sliders = ['sharpen', 'denoise', 'skin', 'clarity', 'vibrance', 'warmth'].map(id => document.getElementById(id));
-    let currentImage = null;
-    let rafPending = false;
-    let progressTimer = null;
-    let fakeProgress = 0;
+(() => {
+  const fileInput = document.getElementById('enhanceImage');
+  const enhanceBtn = document.getElementById('enhanceBtn');
+  const beforeImg = document.getElementById('beforeImg');
+  const afterImg = document.getElementById('afterImg');
+  const empty = document.getElementById('compareEmpty');
+  const compareControls = document.getElementById('compareControls');
+  const compareRange = document.getElementById('compareRange');
+  const progressArea = document.getElementById('progressArea');
+  const progressBar = document.getElementById('progressBar');
+  const progressText = document.getElementById('progressText');
+  const progressPercent = document.getElementById('progressPercent');
+  const enhanceError = document.getElementById('enhanceError');
+  const resultInfo = document.getElementById('resultInfo');
+  const downloadLink = document.getElementById('downloadLink');
+  const statusBadge = document.getElementById('statusBadge');
 
-    function sliderValues() {
-        const out = {};
-        sliders.forEach(s => out[s.id] = Number(s.value));
-        return out;
+  let currentImage = null;
+  let beforeUrl = null;
+
+  // Prefer configured Vercel Blob URL(s), then local app-hosted model, then HF fallback.
+  const ONNX_MODEL_URLS = [
+    {% for u in onnx_model_urls %}{{ u|tojson }},{% endfor %}
+    '/static/models/real_esrgan_x4.onnx',
+    'https://huggingface.co/facefusion/models-3.0.0/resolve/main/real_esrgan_x4.onnx?download=true'
+  ].filter(Boolean);
+  const ORT_CDN = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/';
+  let ortReady = null;
+  let onnxSession = null;
+  let onnxSessionPromise = null;
+
+  function setProgress(percent, text) {
+    progressArea.hidden = false;
+    progressBar.style.width = percent + '%';
+    progressPercent.textContent = percent + '%';
+    if (text) progressText.textContent = text;
+  }
+  function hideProgressLater() { setTimeout(() => { progressArea.hidden = true; }, 800); }
+  function showError(msg) { enhanceError.textContent = msg; enhanceError.hidden = false; }
+  function clearError() { enhanceError.hidden = true; enhanceError.textContent = ''; }
+  function clampNum(n, a, b){ return Math.max(a, Math.min(b, n)); }
+
+  function updateCompare() {
+    const pos = Number(compareRange.value);
+    afterImg.style.clipPath = `inset(0 ${100 - pos}% 0 0)`;
+  }
+  function resetResult() {
+    afterImg.hidden = true;
+    afterImg.removeAttribute('src');
+    compareControls.hidden = true;
+    resultInfo.hidden = true;
+    downloadLink.classList.add('disabled');
+    downloadLink.setAttribute('aria-disabled', 'true');
+    downloadLink.href = '#';
+    compareRange.value = 50;
+    updateCompare();
+  }
+
+  fileInput.addEventListener('change', () => {
+    const file = fileInput.files && fileInput.files[0];
+    if (!file) return;
+    clearError();
+    resetResult();
+    if (beforeUrl) URL.revokeObjectURL(beforeUrl);
+    beforeUrl = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      currentImage = img;
+      beforeImg.src = beforeUrl;
+      empty.hidden = true;
+      statusBadge.textContent = `Loaded ${img.naturalWidth}x${img.naturalHeight}`;
+      compareControls.hidden = false;
+      updateCompare();
+    };
+    img.onerror = () => showError('Image load nahi ho saki. Dusri image try karo.');
+    img.src = beforeUrl;
+  });
+  compareRange.addEventListener('input', updateCompare);
+
+  function loadScript(src) {
+    return new Promise((resolve, reject) => {
+      if ([...document.scripts].some(s => s.src === src)) return resolve();
+      const s = document.createElement('script');
+      s.src = src; s.async = true;
+      s.onload = resolve;
+      s.onerror = () => reject(new Error('Failed to load ' + src));
+      document.head.appendChild(s);
+    });
+  }
+
+  async function ensureOrt() {
+    if (window.ort) return window.ort;
+    if (!ortReady) ortReady = loadScript(ORT_CDN + 'ort.min.js').then(() => window.ort);
+    await ortReady;
+    ort.env.wasm.wasmPaths = ORT_CDN;
+    ort.env.wasm.numThreads = Math.min(4, (navigator.hardwareConcurrency || 2));
+    return ort;
+  }
+
+  async function fetchModelWithProgress(urls, onProgress) {
+    const cacheName = 'imajic-onnx-v1';
+    const urlList = Array.isArray(urls) ? urls : [urls];
+    // cache check
+    if (window.caches) {
+      for (const url of urlList) {
+        try {
+          const cache = await caches.open(cacheName);
+          const cached = await cache.match(url);
+          if (cached) { onProgress(100, 'Model loaded from browser cache'); return { buf: await cached.arrayBuffer(), usedUrl: url }; }
+        } catch (e) {}
+      }
     }
-
-    function updateLabels() {
-        sliders.forEach(s => {
-            document.getElementById(s.id + 'Value').textContent = s.value;
-        });
+    let res = null, usedUrl = urlList[0], lastErr = null;
+    for (const url of urlList) {
+      try {
+        onProgress(1, 'Loading Real-ESRGAN model...');
+        const r = await fetch(url, { mode: 'cors' });
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        res = r; usedUrl = url; break;
+      } catch (e) { lastErr = e; }
     }
-
-    function clampNum(n, a, b){ return Math.max(a, Math.min(b, n)); }
-
-    function applyAutoLevels(ctx, w, h, strength) {
-        const img = ctx.getImageData(0,0,w,h);
-        const d = img.data;
-        let min=255, max=0;
-        for (let i=0;i<d.length;i+=16){ const y=(d[i]*0.2126+d[i+1]*0.7152+d[i+2]*0.0722); if(y<min)min=y; if(y>max)max=y; }
-        if (max-min < 10) return;
-        const scale = 255/(max-min);
-        const s = strength ?? 0.65;
-        for (let i=0;i<d.length;i+=4){
-            d[i] = clampNum(d[i]*(1-s) + ((d[i]-min)*scale)*s,0,255);
-            d[i+1] = clampNum(d[i+1]*(1-s) + ((d[i+1]-min)*scale)*s,0,255);
-            d[i+2] = clampNum(d[i+2]*(1-s) + ((d[i+2]-min)*scale)*s,0,255);
-        }
-        ctx.putImageData(img,0,0);
+    if (!res) throw new Error('Model load failed. Vercel Blob URL check karo (REAL_ESRGAN_ONNX_URL). ' + (lastErr ? lastErr.message : ''));
+    const total = Number(res.headers.get('content-length') || 0);
+    const reader = res.body.getReader();
+    const chunks = [];
+    let received = 0;
+    while (true) {
+      const {done, value} = await reader.read();
+      if (done) break;
+      chunks.push(value);
+      received += value.byteLength;
+      if (total) onProgress(Math.round(received / total * 100), `Downloading Real-ESRGAN model... ${(received/1048576).toFixed(1)}/${(total/1048576).toFixed(0)} MB`);
+      else onProgress(Math.min(95, Math.round(received / 1048576)), `Downloading Real-ESRGAN model... ${(received/1048576).toFixed(1)} MB`);
     }
-
-    function renderEnhanced(targetW, targetH, opts={}) {
-        if (!currentImage) return null;
-        const v = sliderValues();
-        const w = Math.max(1, Math.round(targetW));
-        const h = Math.max(1, Math.round(targetH));
-        const c = document.createElement('canvas');
-        c.width = w; c.height = h;
-        const ctx = c.getContext('2d');
-
-        // 1) Upscale (stepwise) - keep details crisp
-        let sw = currentImage.width, sh = currentImage.height;
-        let tmp = document.createElement('canvas');
-        tmp.width = sw; tmp.height = sh;
-        let tctx = tmp.getContext('2d');
-        tctx.imageSmoothingEnabled = true; tctx.imageSmoothingQuality = 'high';
-        tctx.drawImage(currentImage,0,0,sw,sh);
-        while (sw*2 < w || sh*2 < h) {
-            const nw = Math.min(w, sw*2), nh = Math.min(h, sh*2);
-            const n = document.createElement('canvas'); n.width=nw; n.height=nh;
-            const nctx=n.getContext('2d'); nctx.imageSmoothingEnabled=true; nctx.imageSmoothingQuality='high';
-            nctx.drawImage(tmp,0,0,nw,nh); tmp=n; sw=nw; sh=nh;
-        }
-        ctx.imageSmoothingEnabled = true;
-        ctx.imageSmoothingQuality = 'high';
-        ctx.drawImage(tmp, 0, 0, w, h);
-
-        // 2) Auto clear/adjust (stronger, visible)
-        applyAutoLevels(ctx, w, h, 0.85);
-
-        // 3) Denoise / smooth base (visible)
-        const den = v.denoise / 100;
-        if (den > 0.01) {
-            const dn = document.createElement('canvas'); dn.width=w; dn.height=h;
-            const dctx = dn.getContext('2d');
-            dctx.filter = `blur(${(0.8 + den*2.8).toFixed(2)}px)`;
-            dctx.drawImage(c,0,0);
-            ctx.globalAlpha = Math.min(0.65, 0.2 + den*0.5);
-            ctx.drawImage(dn,0,0);
-            ctx.globalAlpha = 1;
-        }
-
-        // 4) Skin smoothing / beauty glow (CapCut/Remini-like visible)
-        const skin = v.skin / 100;
-        if (skin > 0.01) {
-            const sC = document.createElement('canvas'); sC.width=w; sC.height=h;
-            const sctx = sC.getContext('2d');
-            sctx.filter = `blur(${(3 + skin*8).toFixed(2)}px) brightness(1.04) saturate(1.06)`;
-            sctx.drawImage(c,0,0);
-            ctx.globalAlpha = Math.min(0.65, 0.15 + skin*0.55);
-            ctx.globalCompositeOperation = 'screen';
-            ctx.drawImage(sC,0,0);
-            ctx.globalCompositeOperation = 'source-over';
-            ctx.globalAlpha = Math.min(0.45, skin*0.35);
-            ctx.drawImage(sC,0,0);
-            ctx.globalAlpha = 1;
-        }
-
-        // 5) Clarity / local contrast (very visible)
-        const clarity = v.clarity / 100;
-        if (clarity > 0.01) {
-            const bC = document.createElement('canvas'); bC.width=w; bC.height=h;
-            const bctx = bC.getContext('2d');
-            bctx.filter = 'blur(8px)';
-            bctx.drawImage(c,0,0);
-            ctx.globalAlpha = Math.min(1.0, 0.35 + clarity*0.95);
-            ctx.globalCompositeOperation = 'overlay';
-            ctx.drawImage(bC,0,0);
-            ctx.globalCompositeOperation = 'source-over';
-            ctx.globalAlpha = 1;
-            const pC = document.createElement('canvas'); pC.width=w; pC.height=h;
-            const pctx = pC.getContext('2d');
-            pctx.filter = `contrast(${(1 + clarity*0.45).toFixed(3)}) saturate(${(1 + clarity*0.18).toFixed(3)})`;
-            pctx.drawImage(c,0,0);
-            ctx.globalAlpha = Math.min(0.85, 0.2 + clarity*0.8);
-            ctx.drawImage(pC,0,0);
-            ctx.globalAlpha = 1;
-        }
-
-        // 6) Color / vibrance / warmth (visible)
-        const vib = v.vibrance / 100;
-        const warm = v.warmth;
-        const cc = document.createElement('canvas'); cc.width=w; cc.height=h;
-        const cctx = cc.getContext('2d');
-        const sat = 1 + vib*0.9 + 0.12;
-        const br = 1 + (warm/100)*0.08 + vib*0.04 + 0.02;
-        const con = 1 + vib*0.10 + 0.04;
-        cctx.filter = `saturate(${sat.toFixed(3)}) brightness(${br.toFixed(3)}) contrast(${con.toFixed(3)})`;
-        cctx.drawImage(c,0,0);
-        ctx.globalAlpha = Math.min(1, 0.55 + vib*0.5);
-        ctx.drawImage(cc,0,0);
-        ctx.globalAlpha = 1;
-        if (warm !== 0) {
-            ctx.globalAlpha = Math.min(0.28, Math.abs(warm)/180);
-            ctx.fillStyle = warm > 0 ? '#ffad5c' : '#5cb0ff';
-            ctx.fillRect(0,0,w,h);
-            ctx.globalAlpha = 1;
-        }
-
-        // 7) Sharpen (strong visible unsharp/detail)
-        const sharp = v.sharpen / 100;
-        if (sharp > 0.01) {
-            const blurC = document.createElement('canvas'); blurC.width=w; blurC.height=h;
-            const bctx = blurC.getContext('2d');
-            bctx.filter = 'blur(1.4px)';
-            bctx.drawImage(c,0,0);
-            ctx.globalAlpha = Math.min(1.0, 0.35 + sharp*1.2);
-            ctx.globalCompositeOperation = 'overlay';
-            ctx.drawImage(blurC,0,0);
-            ctx.globalCompositeOperation = 'source-over';
-            ctx.globalAlpha = 1;
-            const edge = document.createElement('canvas'); edge.width=w; edge.height=h;
-            const ectx = edge.getContext('2d');
-            ectx.filter = `contrast(${(1+sharp*0.8).toFixed(3)}) saturate(${(1+sharp*0.15).toFixed(3)})`;
-            ectx.drawImage(c,0,0);
-            ctx.globalAlpha = Math.min(0.75, 0.15 + sharp*0.7);
-            ctx.drawImage(edge,0,0);
-            ctx.globalAlpha = 1;
-        }
-
-        // 8) Final crisp "HD" pop
-        const pop = document.createElement('canvas'); pop.width=w; pop.height=h;
-        const pctx2 = pop.getContext('2d');
-        pctx2.filter = 'contrast(1.10) saturate(1.12) brightness(1.01)';
-        pctx2.drawImage(c,0,0);
-        ctx.globalAlpha = 0.45;
-        ctx.drawImage(pop,0,0);
-        ctx.globalAlpha = 1;
-        return c;
+    const buf = new Uint8Array(received);
+    let offset = 0;
+    for (const c of chunks) { buf.set(c, offset); offset += c.byteLength; }
+    if (window.caches) {
+      try {
+        const cache = await caches.open(cacheName);
+        await cache.put(usedUrl, new Response(buf.buffer.slice(0), {headers: {'Content-Type': 'application/octet-stream'}}));
+      } catch (e) {}
     }
+    return { buf: buf.buffer, usedUrl };
+  }
 
-    function livePreview() {
-        if (!currentImage || !canvas) return;
-        rafPending = false;
-        const maxW = 1000;
-        const scale = Math.min(1, maxW / currentImage.width);
-        const w = Math.max(1, Math.round(currentImage.width * scale));
-        const h = Math.max(1, Math.round(currentImage.height * scale));
-        const out = renderEnhanced(w, h, {preview:true});
-        if (!out) return;
-        canvas.width = w; canvas.height = h;
-        canvas.hidden = false;
-        afterLayer.style.display = 'none';
-        const ctx = canvas.getContext('2d');
-        ctx.clearRect(0,0,w,h);
-        ctx.drawImage(out,0,0);
+  async function ensureOnnxSession(onProgress) {
+    if (onnxSession) return onnxSession;
+    if (onnxSessionPromise) return onnxSessionPromise;
+    onnxSessionPromise = (async () => {
+      onProgress(2, 'Loading ONNX Runtime...');
+      const ort = await ensureOrt();
+      onProgress(5, 'Loading Real-ESRGAN model (Vercel/Blob)...');
+      const {buf: modelBuf, usedUrl} = await fetchModelWithProgress(ONNX_MODEL_URLS, (p, msg) => onProgress(5 + Math.round(p * 0.55), msg));
+      document.getElementById('modelStatus').textContent = 'Model: Real-ESRGAN x4 (' + (usedUrl.includes('blob.vercel') ? 'Vercel Blob' : (usedUrl.startsWith('/') ? 'Local app' : 'Remote')) + ')';
+      onProgress(62, 'Initializing Real-ESRGAN model...');
+      const sess = await ort.InferenceSession.create(modelBuf, { executionProviders: ['wasm'], graphOptimizationLevel: 'all' });
+      onnxSession = sess;
+      return sess;
+    })();
+    try { return await onnxSessionPromise; }
+    finally { if (!onnxSession) onnxSessionPromise = null; }
+  }
+
+  function tensorFromCanvas(canvas) {
+    const w = canvas.width, h = canvas.height;
+    const ctx = canvas.getContext('2d');
+    const {data} = ctx.getImageData(0, 0, w, h);
+    const size = w * h;
+    const chw = new Float32Array(3 * size);
+    for (let i = 0, p = 0; i < data.length; i += 4, p++) {
+      chw[p] = data[i] / 255;
+      chw[p + size] = data[i + 1] / 255;
+      chw[p + size * 2] = data[i + 2] / 255;
     }
-
-    function schedulePreview() {
-        if (!rafPending) {
-            rafPending = true;
-            requestAnimationFrame(livePreview);
-        }
+    return { data: chw, w, h };
+  }
+  function canvasFromTensor(chw, w, h) {
+    const canvas = document.createElement('canvas');
+    canvas.width = w; canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    const img = ctx.createImageData(w, h);
+    const size = w * h;
+    for (let p = 0, i = 0; p < size; p++, i += 4) {
+      img.data[i] = clampNum(chw[p] * 255, 0, 255);
+      img.data[i + 1] = clampNum(chw[p + size] * 255, 0, 255);
+      img.data[i + 2] = clampNum(chw[p + size * 2] * 255, 0, 255);
+      img.data[i + 3] = 255;
     }
+    ctx.putImageData(img, 0, 0);
+    return canvas;
+  }
 
-    function applyPreset(key) {
-        const values = presets[key].settings;
-        sliders.forEach(s => { if (values[s.id] !== undefined) s.value = values[s.id]; });
-        document.getElementById('presetDescription').textContent = presets[key].description;
-        updateLabels();
-        schedulePreview();
+  async function runOnnxUpscaleTile(sess, srcCanvas, onProgress) {
+    const inputName = sess.inputNames[0];
+    const outputName = sess.outputNames[0];
+    const scale = 4;
+    const tile = 128;
+    const pad = 10;
+    const sw = srcCanvas.width, sh = srcCanvas.height;
+    const out = document.createElement('canvas');
+    out.width = sw * scale; out.height = sh * scale;
+    const outCtx = out.getContext('2d');
+    const cols = Math.ceil(sw / tile);
+    const rows = Math.ceil(sh / tile);
+    const total = cols * rows;
+    let done = 0;
+    for (let y = 0; y < sh; y += tile) {
+      for (let x = 0; x < sw; x += tile) {
+        const x0 = Math.max(0, x - pad);
+        const y0 = Math.max(0, y - pad);
+        const x1 = Math.min(sw, x + tile + pad);
+        const y1 = Math.min(sh, y + tile + pad);
+        const tw = x1 - x0, th = y1 - y0;
+        const pw = Math.ceil(tw / 4) * 4;
+        const ph = Math.ceil(th / 4) * 4;
+        const tileCanvas = document.createElement('canvas');
+        tileCanvas.width = pw; tileCanvas.height = ph;
+        const tctx = tileCanvas.getContext('2d');
+        tctx.drawImage(srcCanvas, x0, y0, tw, th, 0, 0, tw, th);
+        if (pw > tw) tctx.drawImage(tileCanvas, tw - 1, 0, 1, th, tw, 0, pw - tw, th);
+        if (ph > th) tctx.drawImage(tileCanvas, 0, th - 1, pw, 1, 0, th, pw, ph - th);
+        const {data, w, h} = tensorFromCanvas(tileCanvas);
+        const tensor = new ort.Tensor('float32', data, [1, 3, h, w]);
+        const feeds = {}; feeds[inputName] = tensor;
+        const result = await sess.run(feeds);
+        const outTensor = result[outputName];
+        const outTile = canvasFromTensor(outTensor.data, outTensor.dims[3], outTensor.dims[2]);
+        const cropX = (x - x0) * scale;
+        const cropY = (y - y0) * scale;
+        const cropW = Math.min(tile, sw - x) * scale;
+        const cropH = Math.min(tile, sh - y) * scale;
+        outCtx.drawImage(outTile, cropX, cropY, cropW, cropH, x * scale, y * scale, cropW, cropH);
+        try { if (tensor.dispose) tensor.dispose(); } catch(e) {}
+        for (const k of Object.keys(result)) { try { if (result[k].dispose) result[k].dispose(); } catch(e){} }
+        done++;
+        onProgress(62 + Math.round((done / total) * 35), `Real-ESRGAN enhancing... ${done}/${total} tiles`);
+        await new Promise(r => setTimeout(r, 0));
+      }
     }
+    return out;
+  }
 
-    function resetResult() {
-        resultInfo.hidden = true;
-        enhanceError.hidden = true;
-        afterImg.removeAttribute('src');
-        compareControls.hidden = true;
-        canvas.hidden = false;
-        afterLayer.style.display = 'none';
+  async function runRealEsrganOnnx(sourceImg, onProgress) {
+    const sess = await ensureOnnxSession(onProgress);
+    // browser-safe input size; x4 upscale produces enhanced detail
+    const maxInput = 768;
+    let sw = sourceImg.naturalWidth || sourceImg.width;
+    let sh = sourceImg.naturalHeight || sourceImg.height;
+    const inScale = Math.min(1, maxInput / Math.max(sw, sh));
+    sw = Math.max(1, Math.round(sw * inScale));
+    sh = Math.max(1, Math.round(sh * inScale));
+
+    const src = document.createElement('canvas');
+    src.width = sw; src.height = sh;
+    const sctx = src.getContext('2d');
+    sctx.imageSmoothingEnabled = true; sctx.imageSmoothingQuality = 'high';
+    sctx.drawImage(sourceImg, 0, 0, sw, sh);
+
+    onProgress(62, `Running Real-ESRGAN x4 on ${sw}x${sh}...`);
+    const up = await runOnnxUpscaleTile(sess, src, onProgress);
+    onProgress(100, 'Real-ESRGAN complete');
+    return up;
+  }
+
+  async function enhanceNow() {
+    if (!currentImage) { showError('Pehle image upload karo.'); return; }
+    clearError();
+    resultInfo.hidden = true;
+    enhanceBtn.disabled = true;
+    statusBadge.textContent = 'Enhancing...';
+    setProgress(1, 'Starting Real-ESRGAN...');
+    try {
+      const out = await runRealEsrganOnnx(currentImage, (p, msg) => setProgress(p, msg));
+      const dataUrl = out.toDataURL('image/jpeg', 0.92);
+      afterImg.onload = () => {
+        afterImg.hidden = false;
+        compareControls.hidden = false;
         compareRange.value = 50;
         updateCompare();
+      };
+      afterImg.src = dataUrl;
+      beforeImg.src = beforeUrl || currentImage.src;
+      resultInfo.className = 'alert alert-success mt-3 mb-0';
+      resultInfo.innerHTML = `<strong>Done.</strong> Real-ESRGAN enhanced output: ${out.width} x ${out.height}px. <span class="text-muted">Before/After slider use karo.</span>`;
+      resultInfo.hidden = false;
+      downloadLink.href = dataUrl;
+      downloadLink.download = 'imajic-realesrgan-enhanced.jpg';
+      downloadLink.classList.remove('disabled');
+      downloadLink.removeAttribute('aria-disabled');
+      statusBadge.textContent = 'Enhanced';
+      setProgress(100, 'Done');
+      hideProgressLater();
+    } catch (err) {
+      console.error(err);
+      showError((err && err.message ? err.message : 'Enhancement failed.') + ' (Tip: REAL_ESRGAN_ONNX_URL Vercel env me set ho aur Blob public ho.)');
+      statusBadge.textContent = 'Error';
+      progressArea.hidden = true;
+    } finally {
+      enhanceBtn.disabled = false;
     }
+  }
 
-    function updateCompare() {
-        const pos = Number(compareRange.value);
-        afterLayer.style.clipPath = `inset(0 ${100 - pos}% 0 0)`;
-        canvas.style.clipPath = `inset(0 ${100 - pos}% 0 0)`;
-        afterImg.style.clipPath = `inset(0 ${100 - pos}% 0 0)`;
-    }
-
-    function setProgress(percent, text) {
-        progressBar.style.width = percent + '%';
-        progressPercent.textContent = percent + '%';
-        if (text) progressText.textContent = text;
-    }
-
-    function startFakeProgress() {
-        fakeProgress = 0;
-        setProgress(0, 'Uploading image…');
-        progressTimer = setInterval(() => {
-            fakeProgress = Math.min(88, fakeProgress + 6 + Math.random() * 7);
-            setProgress(Math.round(fakeProgress), 'Processing on server…');
-        }, 220);
-    }
-
-    function stopFakeProgress() {
-        if (progressTimer) clearInterval(progressTimer);
-        progressTimer = null;
-        setProgress(100, 'Done');
-        setTimeout(() => { progressArea.hidden = true; }, 700);
-    }
-
-    fileInput.addEventListener('change', function () {
-        const file = this.files[0];
-        if (!file) return;
-        if (currentImage) URL.revokeObjectURL(currentImage.src);
-        currentImage = new Image();
-        currentImage.onload = function () {
-            beforeImg.src = currentImage.src;
-            empty.hidden = true;
-            resetResult();
-            schedulePreview();
-        };
-        currentImage.src = URL.createObjectURL(file);
-    });
-
-    presetSelect.addEventListener('change', function () { applyPreset(this.value); });
-    sliders.forEach(s => s.addEventListener('input', function () {
-        updateLabels();
-        schedulePreview();
-    }));
-    compareRange.addEventListener('input', updateCompare);
-
-    function targetSize() {
-        const mode = document.getElementById('mode').value;
-        const longEdge = mode === '4k' ? 3840 : 2048;
-        const w = currentImage ? currentImage.width : 1;
-        const h = currentImage ? currentImage.height : 1;
-        const scale = Math.max(1, longEdge / Math.max(w,h));
-        return { w: Math.round(w*scale), h: Math.round(h*scale), mode, longEdge };
-    }
-
-    document.getElementById('realtimeBtn').addEventListener('click', function () {
-        if (!currentImage) {
-            enhanceError.textContent = 'Please choose an image first.';
-            enhanceError.hidden = false;
-            return;
-        }
-        enhanceError.hidden = true;
-        progressArea.hidden = false;
-        setProgress(15, 'Enhancing in browser…');
-        setTimeout(() => {
-            try {
-                const t = targetSize();
-                // keep browser real-time responsive; 2K default, 4K capped for safety
-                const maxEdge = t.mode === '4k' ? 3840 : 2560;
-                const scale = Math.min(1, maxEdge / Math.max(t.w, t.h));
-                const tw = Math.round(t.w*scale), th = Math.round(t.h*scale);
-                setProgress(45, 'Upscaling to ' + tw + '×' + th + '…');
-                const out = renderEnhanced(tw, th, {preview:false});
-                if (!out) throw new Error('Could not render image.');
-                setProgress(85, 'Finalizing…');
-                const dataUrl = out.toDataURL('image/jpeg', 0.92);
-                canvas.hidden = true;
-                afterLayer.style.display = 'block';
-                beforeImg.src = currentImage.src;
-                afterImg.src = dataUrl;
-                compareRange.value = 50;
-                updateCompare();
-                compareControls.hidden = false;
-                resultInfo.hidden = false;
-                stopFakeProgress();
-                const presetName = presets[presetSelect.value].label;
-                resultInfo.innerHTML =
-                    '<strong>' + presetName + '</strong> · ' + t.mode.toUpperCase() +
-                    ' result ' + tw + ' × ' + th + ' px · real-time (browser) · auto clear & adjust · ' +
-                    '<a href="' + dataUrl + '" download="imajic-enhanced.jpg">Download enhanced image</a>';
-            } catch (err) {
-                progressArea.hidden = true;
-                enhanceError.textContent = (err && err.message) ? err.message : 'Real-time enhancement failed.';
-                enhanceError.hidden = false;
-            }
-        }, 30);
-    });
-
-    // show face model only for cloud AI mode
-    const qm = document.getElementById('qualityMode');
-    const fmw = document.getElementById('faceModelWrap');
-    function syncAiUi(){
-        fmw.style.display = qm.value === 'ai' ? '' : 'none';
-        const note = document.getElementById('modeNote');
-        if (qm.value === 'onnx') note.innerHTML = 'ONNX mode runs <strong>Real-ESRGAN x4</strong> inside your browser for real detail (no API token). First run downloads model (~67MB, then cached).';
-        else if (qm.value === 'ai') note.innerHTML = 'Cloud AI uses Real-ESRGAN + CodeFormer/GFPGAN via API. Needs <code>REPLICATE_API_TOKEN</code>.';
-        else if (qm.value === 'balanced') note.innerHTML = 'Server classic enhancement (fast, no model download).';
-        else note.innerHTML = 'Instant browser enhancement + upscale (no server wait).';
-    }
-    qm.addEventListener('change', syncAiUi); syncAiUi();
-
-    // ---- Real-ESRGAN ONNX (browser) ----
-    // Prefer configured Vercel Blob URL(s), then local app-hosted model, then HF fallback.
-    const ONNX_MODEL_URLS = [
-        {% for u in onnx_model_urls %}{{ u|tojson }},{% endfor %}
-        '/static/models/real_esrgan_x4.onnx',
-        'https://huggingface.co/facefusion/models-3.0.0/resolve/main/real_esrgan_x4.onnx?download=true'
-    ].filter(Boolean);
-    const ORT_CDN = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/';
-    let ortReady = null;
-    let onnxSession = null;
-    let onnxSessionPromise = null;
-
-    function loadScript(src) {
-        return new Promise((resolve, reject) => {
-            if ([...document.scripts].some(s => s.src === src)) return resolve();
-            const s = document.createElement('script');
-            s.src = src; s.async = true;
-            s.onload = resolve;
-            s.onerror = () => reject(new Error('Failed to load ' + src));
-            document.head.appendChild(s);
-        });
-    }
-
-    async function ensureOrt() {
-        if (window.ort) return window.ort;
-        if (!ortReady) ortReady = loadScript(ORT_CDN + 'ort.min.js').then(() => window.ort);
-        await ortReady;
-        ort.env.wasm.wasmPaths = ORT_CDN;
-        ort.env.wasm.numThreads = Math.min(4, (navigator.hardwareConcurrency || 2));
-        return ort;
-    }
-
-    async function fetchModelWithProgress(urls, onProgress) {
-        const cacheName = 'imajic-onnx-v1';
-        const urlList = Array.isArray(urls) ? urls : [urls];
-        if (window.caches) {
-            for (const url of urlList) {
-                try {
-                    const cache = await caches.open(cacheName);
-                    const cached = await cache.match(url);
-                    if (cached) {
-                        onProgress(100, 'Model loaded from browser cache');
-                        return await cached.arrayBuffer();
-                    }
-                } catch (e) { /* ignore */ }
-            }
-        }
-        let res = null, usedUrl = urlList[0], lastErr = null;
-        for (const url of urlList) {
-            try {
-                onProgress(1, 'Loading Real-ESRGAN model...');
-                const r = await fetch(url);
-                if (!r.ok) throw new Error('HTTP ' + r.status);
-                res = r; usedUrl = url; break;
-            } catch (e) { lastErr = e; }
-        }
-        if (!res) throw new Error('Model download failed. ' + (lastErr ? lastErr.message : ''));
-        const total = Number(res.headers.get('content-length') || 0);
-        const reader = res.body.getReader();
-        const chunks = [];
-        let received = 0;
-        while (true) {
-            const {done, value} = await reader.read();
-            if (done) break;
-            chunks.push(value);
-            received += value.byteLength;
-            if (total) onProgress(Math.round(received / total * 100), `Downloading Real-ESRGAN model... ${(received/1048576).toFixed(1)}/${(total/1048576).toFixed(0)} MB`);
-            else onProgress(Math.min(95, Math.round(received / 1048576)), `Downloading Real-ESRGAN model... ${(received/1048576).toFixed(1)} MB`);
-        }
-        const buf = new Uint8Array(received);
-        let offset = 0;
-        for (const c of chunks) { buf.set(c, offset); offset += c.byteLength; }
-        if (window.caches) {
-            try {
-                const cache = await caches.open(cacheName);
-                await cache.put(usedUrl, new Response(buf.buffer.slice(0), {headers: {'Content-Type': 'application/octet-stream'}}));
-            } catch (e) { /* ignore */ }
-        }
-        return buf.buffer;
-    }
-
-    async function ensureOnnxSession(onProgress) {
-        if (onnxSession) return onnxSession;
-        if (onnxSessionPromise) return onnxSessionPromise;
-        onnxSessionPromise = (async () => {
-            onProgress(2, 'Loading ONNX Runtime...');
-            const ort = await ensureOrt();
-            onProgress(5, 'Loading Real-ESRGAN ONNX model (first time only)...');
-            const modelBuf = await fetchModelWithProgress(ONNX_MODEL_URLS, (p, msg) => {
-                onProgress(5 + Math.round(p * 0.55), msg);
-            });
-            onProgress(62, 'Initializing Real-ESRGAN model...');
-            const sess = await ort.InferenceSession.create(modelBuf, {
-                executionProviders: ['wasm'],
-                graphOptimizationLevel: 'all'
-            });
-            onnxSession = sess;
-            return sess;
-        })();
-        try { return await onnxSessionPromise; }
-        finally { if (!onnxSession) onnxSessionPromise = null; }
-    }
-
-    function tensorFromCanvas(canvas) {
-        const w = canvas.width, h = canvas.height;
-        const ctx = canvas.getContext('2d');
-        const {data} = ctx.getImageData(0, 0, w, h);
-        const size = w * h;
-        const chw = new Float32Array(3 * size);
-        for (let i = 0, p = 0; i < data.length; i += 4, p++) {
-            chw[p] = data[i] / 255;
-            chw[p + size] = data[i + 1] / 255;
-            chw[p + size * 2] = data[i + 2] / 255;
-        }
-        return { data: chw, w, h };
-    }
-
-    function canvasFromTensor(chw, w, h) {
-        const canvas = document.createElement('canvas');
-        canvas.width = w; canvas.height = h;
-        const ctx = canvas.getContext('2d');
-        const img = ctx.createImageData(w, h);
-        const size = w * h;
-        for (let p = 0, i = 0; p < size; p++, i += 4) {
-            img.data[i] = clampNum(chw[p] * 255, 0, 255);
-            img.data[i + 1] = clampNum(chw[p + size] * 255, 0, 255);
-            img.data[i + 2] = clampNum(chw[p + size * 2] * 255, 0, 255);
-            img.data[i + 3] = 255;
-        }
-        ctx.putImageData(img, 0, 0);
-        return canvas;
-    }
-
-    async function runOnnxUpscaleTile(sess, srcCanvas, onProgress) {
-        const inputName = sess.inputNames[0];
-        const outputName = sess.outputNames[0];
-        const scale = 4; // Real-ESRGAN x4
-        const tile = 128; // safe for browser wasm memory
-        const pad = 10;
-        const sw = srcCanvas.width, sh = srcCanvas.height;
-        const out = document.createElement('canvas');
-        out.width = sw * scale; out.height = sh * scale;
-        const outCtx = out.getContext('2d');
-
-        const cols = Math.ceil(sw / tile);
-        const rows = Math.ceil(sh / tile);
-        const total = cols * rows;
-        let done = 0;
-
-        for (let y = 0; y < sh; y += tile) {
-            for (let x = 0; x < sw; x += tile) {
-                const x0 = Math.max(0, x - pad);
-                const y0 = Math.max(0, y - pad);
-                const x1 = Math.min(sw, x + tile + pad);
-                const y1 = Math.min(sh, y + tile + pad);
-                const tw = x1 - x0;
-                const th = y1 - y0;
-                const pw = Math.ceil(tw / 4) * 4;
-                const ph = Math.ceil(th / 4) * 4;
-
-                const tileCanvas = document.createElement('canvas');
-                tileCanvas.width = pw; tileCanvas.height = ph;
-                const tctx = tileCanvas.getContext('2d');
-                tctx.drawImage(srcCanvas, x0, y0, tw, th, 0, 0, tw, th);
-                // edge padding
-                if (pw > tw) tctx.drawImage(tileCanvas, tw - 1, 0, 1, th, tw, 0, pw - tw, th);
-                if (ph > th) tctx.drawImage(tileCanvas, 0, th - 1, pw, 1, 0, th, pw, ph - th);
-
-                const {data, w, h} = tensorFromCanvas(tileCanvas);
-                const tensor = new ort.Tensor('float32', data, [1, 3, h, w]);
-                const feeds = {}; feeds[inputName] = tensor;
-                const result = await sess.run(feeds);
-                const outTensor = result[outputName];
-                const ow = outTensor.dims[3];
-                const oh = outTensor.dims[2];
-                const outTile = canvasFromTensor(outTensor.data, ow, oh);
-
-                const cropX = (x - x0) * scale;
-                const cropY = (y - y0) * scale;
-                const cropW = Math.min(tile, sw - x) * scale;
-                const cropH = Math.min(tile, sh - y) * scale;
-                outCtx.drawImage(outTile, cropX, cropY, cropW, cropH, x * scale, y * scale, cropW, cropH);
-
-                // dispose
-                try { if (tensor.dispose) tensor.dispose(); } catch(e) {}
-                for (const k of Object.keys(result)) { try { if (result[k].dispose) result[k].dispose(); } catch(e){} }
-
-                done++;
-                onProgress(62 + Math.round((done / total) * 33), `Real-ESRGAN enhancing... ${done}/${total} tiles`);
-                await new Promise(r => setTimeout(r, 0));
-            }
-        }
-        return out;
-    }
-
-    async function runRealEsrganOnnx(sourceImg, targetMode, onProgress) {
-        const sess = await ensureOnnxSession(onProgress);
-        // limit input size for browser memory/perf (x4 output)
-        const maxInput = targetMode === '4k' ? 512 : 768; // 768 -> 3072, then scaled to 2K/4K target
-        let sw = sourceImg.naturalWidth || sourceImg.width;
-        let sh = sourceImg.naturalHeight || sourceImg.height;
-        const inScale = Math.min(1, maxInput / Math.max(sw, sh));
-        sw = Math.max(1, Math.round(sw * inScale));
-        sh = Math.max(1, Math.round(sh * inScale));
-
-        const src = document.createElement('canvas');
-        src.width = sw; src.height = sh;
-        const sctx = src.getContext('2d');
-        sctx.imageSmoothingEnabled = true; sctx.imageSmoothingQuality = 'high';
-        sctx.drawImage(sourceImg, 0, 0, sw, sh);
-
-        onProgress(62, `Running Real-ESRGAN x4 on ${sw}x${sh}...`);
-        const up = await runOnnxUpscaleTile(sess, src, onProgress);
-
-        const longEdge = targetMode === '4k' ? 3840 : 2048;
-        const finalScale = longEdge / Math.max(up.width, up.height);
-        const fw = Math.max(1, Math.round(up.width * finalScale));
-        const fh = Math.max(1, Math.round(up.height * finalScale));
-        const finalC = document.createElement('canvas');
-        finalC.width = fw; finalC.height = fh;
-        const fctx = finalC.getContext('2d');
-        fctx.imageSmoothingEnabled = true; fctx.imageSmoothingQuality = 'high';
-        fctx.drawImage(up, 0, 0, fw, fh);
-
-        // light post-polish (keep real SR detail)
-        applyAutoLevels(fctx, fw, fh, 0.30);
-        const v = sliderValues();
-        const vib = (v.vibrance || 0) / 100;
-        const warm = (v.warmth || 0);
-        if (vib > 0.01 || Math.abs(warm) > 1) {
-            const cc = document.createElement('canvas'); cc.width = fw; cc.height = fh;
-            const cctx = cc.getContext('2d');
-            cctx.filter = `saturate(${(1 + vib * 0.35).toFixed(3)}) brightness(${(1 + warm/500).toFixed(3)}) contrast(1.03)`;
-            cctx.drawImage(finalC, 0, 0);
-            fctx.globalAlpha = 0.55; fctx.drawImage(cc, 0, 0); fctx.globalAlpha = 1;
-        }
-        onProgress(100, 'Real-ESRGAN ONNX complete');
-        return finalC;
-    }
-
-    async function runOnnxEnhance() {
-        if (!currentImage) {
-            enhanceError.textContent = 'Please choose an image first.';
-            enhanceError.hidden = false;
-            return;
-        }
-        enhanceError.hidden = true;
-        progressArea.hidden = false;
-        setProgress(1, 'Starting Real-ESRGAN ONNX...');
-        try {
-            const mode = document.getElementById('mode').value;
-            const out = await runRealEsrganOnnx(currentImage, mode, (p, msg) => setProgress(p, msg));
-            const dataUrl = out.toDataURL('image/jpeg', 0.92);
-            canvas.hidden = true;
-            afterLayer.style.display = 'block';
-            beforeImg.src = currentImage.src;
-            afterImg.src = dataUrl;
-            compareRange.value = 50;
-            updateCompare();
-            compareControls.hidden = false;
-            resultInfo.hidden = false;
-            setProgress(100, 'Done');
-            setTimeout(() => { progressArea.hidden = true; }, 700);
-            resultInfo.innerHTML =
-                '<strong>Real-ESRGAN x4 (ONNX, browser)</strong> - ' + mode.toUpperCase() +
-                ' result ' + out.width + ' x ' + out.height + ' px - real AI detail (no API) - ' +
-                '<a href="' + dataUrl + '" download="imajic-realesrgan.jpg">Download enhanced image</a>';
-        } catch (err) {
-            progressArea.hidden = true;
-            enhanceError.textContent = (err && err.message ? err.message : 'ONNX enhancement failed.') +
-                ' Tip: use Real-time (fast) mode, or try a smaller image / Chrome browser.';
-            enhanceError.hidden = false;
-        }
-    }
-
-    document.getElementById('enhanceBtn').addEventListener('click', async function () {
-        if (!fileInput.files[0]) {
-            enhanceError.textContent = 'Please choose an image first.';
-            enhanceError.hidden = false;
-            return;
-        }
-        // Browser ONNX AI path (no server/API)
-        if (document.getElementById('qualityMode').value === 'onnx') {
-            return runOnnxEnhance();
-        }
-        enhanceError.hidden = true;
-        progressArea.hidden = false;
-        startFakeProgress();
-
-        const form = new FormData();
-        form.append('image', fileInput.files[0]);
-        form.append('mode', document.getElementById('mode').value);
-        form.append('preset', presetSelect.value);
-        form.append('quality_mode', document.getElementById('qualityMode').value);
-        form.append('model', document.getElementById('modelSelect').value);
-        form.append('face_model', document.getElementById('faceModel').value);
-        form.append('face_restore', document.getElementById('faceModel').value === 'none' ? '0' : '1');
-        const defaults = presets[presetSelect.value].settings;
-        Object.entries(sliderValues()).forEach(([key, value]) => {
-            if (defaults[key] === undefined || Number(defaults[key]) !== value) {
-                form.append(key, value);
-            }
-        });
-
-        try {
-            const response = await fetch('/api/enhance', { method: 'POST', body: form });
-            const data = await response.json();
-            if (!response.ok || !data.ok) throw new Error(data.error || 'Enhancement failed.');
-
-            stopFakeProgress();
-            canvas.hidden = true;
-            afterLayer.style.display = 'block';
-            beforeImg.src = currentImage.src;
-            afterImg.src = data.download_data || data.result_url;
-            compareRange.value = 50;
-            updateCompare();
-            compareControls.hidden = false;
-            resultInfo.hidden = false;
-            const downloadHref = data.download_data || data.download_url;
-            const modelName = (data.model && data.model.selected_name) ? data.model.selected_name : 'Fast upscale';
-            resultInfo.innerHTML =
-                '<strong>' + data.preset_label + '</strong> · ' + data.mode.toUpperCase() +
-                ' result ' + data.width + ' × ' + data.height + ' px · ' +
-                data.elapsed_ms + ' ms · ' + modelName +
-                (data.auto ? ' · auto clear & adjust' : '') +
-                (data.face_retouch ? ' · face retouch active' : '') +
-                ' · <a href="' + downloadHref + '" download="' +
-                (data.download_name || 'imajic-result.jpg') + '">Download enhanced image</a>';
-        } catch (error) {
-            if (progressTimer) clearInterval(progressTimer);
-            progressArea.hidden = true;
-            enhanceError.textContent = (error.message || 'Enhancement failed.') + ' Tip: use “Real-time Enhance + Upscale (instant)”.';
-            enhanceError.hidden = false;
-        }
-    });
-
-    applyPreset(presetSelect.value);
+  enhanceBtn.addEventListener('click', enhanceNow);
 })();
 </script>
 {% endblock %}

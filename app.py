@@ -464,18 +464,7 @@ def onnx_model_urls():
 
 @app.route("/enhance")
 def enhance_studio():
-    selected_preset = request.args.get("preset", "auto_retouch")
-    if selected_preset not in PRESETS:
-        selected_preset = "auto_retouch"
-    model_info = get_runtime_model_info()
-    return render_template("enhance.html",
-                           presets=PRESETS,
-                           selected_preset=selected_preset,
-                           target_2k=2048,
-                           target_4k=3840,
-                           face_retouch=ENHANCEMENT_CV2,
-                           model_info=model_info,
-                           onnx_model_urls=onnx_model_urls())
+    return render_template("enhance.html", onnx_model_urls=onnx_model_urls())
 
 
 @app.route("/api/models")
@@ -487,7 +476,7 @@ def api_models():
 
 @app.route("/api/enhance", methods=["POST"])
 def api_enhance():
-    """Synchronous JSON endpoint: the UI shows live progress while this runs."""
+    """One-click Real-ESRGAN enhancement (backend)."""
     if "image" not in request.files or not request.files["image"].filename:
         return jsonify(ok=False, error="Please choose an image."), 400
 
@@ -495,23 +484,17 @@ def api_enhance():
     if not allowed_file(file.filename):
         return jsonify(ok=False, error="Unsupported image type."), 400
 
-    preset = request.form.get("preset", "auto_retouch")
-    if preset not in PRESETS:
-        preset = "auto_retouch"
+    preset = "auto_retouch"
     settings = dict(PRESETS[preset]["settings"])
-    explicit = []
-    for key in ("sharpen", "denoise", "skin", "clarity", "vibrance", "warmth"):
-        if key in request.form:
-            settings[key] = request.form[key]
-            explicit.append(key)
+    # Frontend uses browser ONNX (Vercel Blob model). This API is fallback only.
     settings["preset"] = preset
-    settings["mode"] = "4k" if request.form.get("mode") == "4k" else "2k"
-    settings["quality_mode"] = request.form.get("quality_mode", "fast")
+    settings["mode"] = "2k"
+    settings["quality_mode"] = "fast"
     settings["model"] = request.form.get("model") or None
-    settings["face_restore"] = request.form.get("face_restore", "1") != "0"
-    settings["face_model"] = request.form.get("face_model", "codeformer")
-    settings["auto"] = bool(PRESETS[preset].get("auto"))
-    settings["_explicit"] = explicit
+    settings["face_restore"] = False
+    settings["face_model"] = "none"
+    settings["auto"] = True
+    settings["_explicit"] = []
 
     stages = []
 
