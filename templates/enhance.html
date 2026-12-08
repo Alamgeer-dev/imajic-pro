@@ -32,9 +32,28 @@
                 <div class="mb-3">
                     <label class="form-label" for="mode">Output size</label>
                     <select class="form-select" id="mode">
-                        <option value="2k">2K — {{ target_2k }}px longest side (fast)</option>
-                        <option value="4k">4K — {{ target_4k }}px longest side</option>
+                        <option value="2k" selected>2K - {{ target_2k }}px (real-time)</option>
+                        <option value="4k">4K - {{ target_4k }}px (HD)</option>
                     </select>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label" for="qualityMode">Enhance mode</label>
+                    <select class="form-select" id="qualityMode">
+                        <option value="fast" selected>Real-time (fast)</option>
+                        <option value="balanced">Balanced (more detail)</option>
+                    </select>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label" for="modelSelect">Upscale model (attached)</label>
+                    <select class="form-select" id="modelSelect">
+                        {% for m in model_info.all_models %}
+                        <option value="{{ m.id }}" {% if m.id == model_info.selected %}selected{% endif %}>{{ m.name }} {% if m.attached %}(attached){% else %}(missing){% endif %}</option>
+                        {% endfor %}
+                        <option value="">Fast Lanczos (built-in fallback)</option>
+                    </select>
+                    <div class="form-text" id="modelNote">Attached models: {{ model_info.attached_models|length }}. Real-time uses attached model when supported; otherwise fast fallback with same retouch.</div>
                 </div>
 
                 <div class="mb-3">
@@ -307,6 +326,8 @@
         form.append('image', fileInput.files[0]);
         form.append('mode', document.getElementById('mode').value);
         form.append('preset', presetSelect.value);
+        form.append('quality_mode', document.getElementById('qualityMode').value);
+        form.append('model', document.getElementById('modelSelect').value);
         // Send only the sliders the user actually changed, so the server can
         // auto-fill the rest from the image (Auto Retouch / Auto Clear & Adjust).
         const defaults = presets[presetSelect.value].settings;
@@ -330,11 +351,13 @@
             compareControls.hidden = false;
             resultInfo.hidden = false;
             const downloadHref = data.download_data || data.download_url;
+            const modelName = (data.model && data.model.selected_name) ? data.model.selected_name : 'Fast upscale';
             resultInfo.innerHTML =
                 '<strong>' + data.preset_label + '</strong> · ' + data.mode.toUpperCase() +
-                ' result ' + data.width + ' × ' + data.height + ' px · completed in ' +
-                data.elapsed_ms + ' ms' + (data.auto ? ' · auto clear & adjust' : '') +
-                (data.face_retouch ? ' · face-aware retouch active' : '') +
+                ' result ' + data.width + ' × ' + data.height + ' px · ' +
+                data.elapsed_ms + ' ms · ' + modelName +
+                (data.auto ? ' · auto clear & adjust' : '') +
+                (data.face_retouch ? ' · face retouch active' : '') +
                 ' · <a href="' + downloadHref + '" download="' +
                 (data.download_name || 'imajic-result.jpg') + '">Download enhanced image</a>';
         } catch (error) {

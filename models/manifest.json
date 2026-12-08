@@ -1,0 +1,28 @@
+{
+  "models": [
+    {
+      "id": "fsrcnn_x2_pb",
+      "name": "FSRCNN x2 (Fast Super-Resolution CNN)",
+      "task": "real-time upscale",
+      "file": "FSRCNN_x2.pb",
+      "format": "tensorflow-pb",
+      "scale": 2,
+      "realtime": true,
+      "source": "https://github.com/Saafke/FSRCNN_Tensorflow"
+    },
+    {
+      "id": "espcn_x2_pb",
+      "name": "ESPCN x2 (Efficient Sub-Pixel CNN)",
+      "task": "real-time upscale",
+      "file": "ESPCN_x2.pb",
+      "format": "tensorflow-pb",
+      "scale": 2,
+      "realtime": true,
+      "source": "https://github.com/fannymonori/TF-ESPCN"
+    }
+  ],
+  "default_realtime_upscale": "fsrcnn_x2_pb",
+  "hq_upscale_provider": "external-api (optional): Real-ESRGAN / SwinIR / HAT",
+  "face_restore_provider": "external-api (optional): CodeFormer / GFPGAN",
+  "notes": "Attached lightweight real-time upscale models. The app auto-uses them when a compatible OpenCV DNN super-res backend is available; otherwise it falls back to fast Lanczos upscale with the same real-time retouch pipeline."
+}

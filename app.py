@@ -28,7 +28,7 @@ except ImportError:
     CV2_AVAILABLE = False
 
 from analysis import analyze_image, sniff_format
-from enhancement import CV2_AVAILABLE as ENHANCEMENT_CV2, PRESETS, enhance_image
+from enhancement import CV2_AVAILABLE as ENHANCEMENT_CV2, PRESETS, enhance_image, get_runtime_model_info
 from features_data import (
     ANALYSIS_BY_SLUG, ANALYSIS_FEATURES, ALL_SLUGS, CATEGORIES,
     FEATURE_BY_SLUG, FEATURES,
@@ -455,12 +455,19 @@ def enhance_studio():
     selected_preset = request.args.get("preset", "auto_retouch")
     if selected_preset not in PRESETS:
         selected_preset = "auto_retouch"
+    model_info = get_runtime_model_info()
     return render_template("enhance.html",
                            presets=PRESETS,
                            selected_preset=selected_preset,
                            target_2k=2048,
                            target_4k=3840,
-                           face_retouch=ENHANCEMENT_CV2)
+                           face_retouch=ENHANCEMENT_CV2,
+                           model_info=model_info)
+
+
+@app.route("/api/models")
+def api_models():
+    return jsonify(ok=True, **get_runtime_model_info(request.args.get("model")))
 
 
 @app.route("/api/enhance", methods=["POST"])
@@ -484,6 +491,8 @@ def api_enhance():
             explicit.append(key)
     settings["preset"] = preset
     settings["mode"] = "4k" if request.form.get("mode") == "4k" else "2k"
+    settings["quality_mode"] = request.form.get("quality_mode", "fast")
+    settings["model"] = request.form.get("model") or None
     settings["auto"] = bool(PRESETS[preset].get("auto"))
     settings["_explicit"] = explicit
 
@@ -507,6 +516,7 @@ def api_enhance():
         return jsonify(ok=False, error="Enhancement failed. Try a smaller image."), 500
 
     token, dimensions, result_bytes = store_result(result)
+    model_info = get_runtime_model_info(settings.get("model"))
     payload = dict(
         ok=True,
         preview=pil_to_base64(result, max_dim=900, quality=82),
@@ -519,8 +529,10 @@ def api_enhance():
         preset_label=PRESETS[preset]["label"],
         mode=settings["mode"],
         auto=bool(settings["auto"]),
+        quality_mode=settings["quality_mode"],
+        model=model_info,
         face_retouch=(
-            preset == "portrait" or
+            preset in ("portrait", "face_beauty") or
             any("face(s)" in s["message"] and not s["message"].startswith("Detected 0")
                 for s in stages)
         ),

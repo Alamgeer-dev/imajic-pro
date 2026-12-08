@@ -4,9 +4,16 @@ The design goal is 'real time feel': cheap operations run before upscaling,
 the API returns a small preview immediately, and every stage reports progress.
 Face-aware retouch is enabled automatically when OpenCV is installed; the
 NumPy/Pillow fallback works everywhere (including Vercel's default runtime).
+
+Attached real-time upscale models live in ./models (see manifest.json). When a
+compatible OpenCV DNN super-res backend is available the model is used; otherwise
+the pipeline falls back to a fast Lanczos/cv2 upscale while keeping the same
+Remini/CapCut-style auto retouch stages.
 """
 
 from functools import lru_cache
+import json
+from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageEnhance, ImageFilter
@@ -21,6 +28,9 @@ except ImportError:
 TARGET_2K = 2048
 TARGET_4K = 3840
 
+MODELS_DIR = Path(__file__).resolve().parent / "models"
+MODEL_MANIFEST_PATH = MODELS_DIR / "manifest.json"
+
 PRESETS = {
     "auto_retouch": {
         "label": "Auto Retouch (Remini-style)",
@@ -30,6 +40,12 @@ PRESETS = {
             "and you can still override any of them."
         ),
         "settings": {"sharpen": 45, "denoise": 25, "skin": 70, "clarity": 35, "vibrance": 30, "warmth": 0},
+        "auto": True,
+    },
+    "face_beauty": {
+        "label": "Face Beauty (CapCut-style)",
+        "description": "Real-time face beauty: smoother skin, brighter tone, natural detail and sharp eyes. Face-aware when OpenCV is available.",
+        "settings": {"sharpen": 30, "denoise": 22, "skin": 78, "clarity": 28, "vibrance": 22, "warmth": 10},
         "auto": True,
     },
     "auto": {
@@ -136,13 +152,53 @@ def auto_settings(img, settings):
     return values
 
 
-def upscale(img, long_edge, fast=False):
-    """Upscale on the longest side, preserving aspect ratio."""
+def _cap_for_runtime(long_edge):
+    # keep real-time behavior predictable on low-resource hosts
+    return min(long_edge, 4096)
+
+
+def upscale(img, long_edge, fast=False, model_id=None, progress=None):
+    """Upscale on the longest side, preserving aspect ratio.
+
+    Real-time path: try attached FSRCNN/ESPCN x2 model (OpenCV dnn_superres).
+    Fallback: fast Lanczos/BICUBIC upscale (works everywhere, same UX).
+    """
     width, height = img.size
     if max(width, height) >= long_edge:
         return img.copy()
     scale = long_edge / max(width, height)
     target = (max(1, round(width * scale)), max(1, round(height * scale)))
+
+    # Try attached AI super-res model (best-effort, real-time oriented).
+    model = _superres_model(model_id) if model_id else None
+    if model is not None:
+        sr, meta = model
+        try:
+            current = np.asarray(img)
+            # apply x2 repeatedly until close to target, then final resize
+            step = int(meta.get("scale", 2) or 2)
+            safety = 0
+            while max(current.shape[1], current.shape[0]) * step <= max(target) and safety < 3:
+                current = sr.upsample(current)
+                safety += 1
+                _report(progress, 55 + safety * 2, f"AI upscale {meta['name']} x{step}")
+            result = Image.fromarray(current)
+            if result.size != target:
+                result = result.resize(target, Image.Resampling.LANCZOS)
+            return result
+        except Exception:
+            pass
+
+    # Fast fallback path (real-time friendly)
+    _report(progress, 58, "Fast upscale (Lanczos)")
+    if CV2_AVAILABLE:
+        try:
+            arr = cv2.cvtColor(np.asarray(img), cv2.COLOR_RGB2BGR)
+            interp = cv2.INTER_CUBIC if fast or scale <= 2 else cv2.INTER_LANCZOS4
+            arr = cv2.resize(arr, target, interpolation=interp)
+            return Image.fromarray(cv2.cvtColor(arr, cv2.COLOR_BGR2RGB))
+        except Exception:
+            pass
     if fast or scale <= 2:
         return img.resize(target, Image.Resampling.BICUBIC)
     mid = (max(1, round(width * scale ** 0.5)), max(1, round(height * scale ** 0.5)))
@@ -167,6 +223,54 @@ def _face_cascade():
         cv2.data.haarcascades + "haarcascade_frontalface_default.xml"
     )
     return cascade if not cascade.empty() else None
+
+
+@lru_cache(maxsize=1)
+def load_model_manifest():
+    if not MODEL_MANIFEST_PATH.is_file():
+        return {"models": [], "default_realtime_upscale": None}
+    try:
+        return json.loads(MODEL_MANIFEST_PATH.read_text(encoding="utf-8"))
+    except Exception:
+        return {"models": [], "default_realtime_upscale": None}
+
+
+def available_upscale_models():
+    manifest = load_model_manifest()
+    models = []
+    for item in manifest.get("models", []):
+        path = MODELS_DIR / item.get("file", "")
+        models.append({
+            "id": item.get("id"),
+            "name": item.get("name", item.get("id")),
+            "task": item.get("task", "upscale"),
+            "scale": int(item.get("scale", 2)),
+            "file": item.get("file"),
+            "attached": path.is_file(),
+            "realtime": bool(item.get("realtime")),
+            "source": item.get("source", ""),
+            "backend": "opencv-dnn-superres" if hasattr(cv2, "dnn_superres") else "lanczos-fallback",
+        })
+    return models
+
+
+@lru_cache(maxsize=4)
+def _superres_model(model_id):
+    """Load an attached super-res model if this OpenCV build supports it."""
+    if not CV2_AVAILABLE or not hasattr(cv2, "dnn_superres"):
+        return None
+    for item in available_upscale_models():
+        if item["id"] == model_id and item["attached"]:
+            path = str((MODELS_DIR / item["file"]).resolve())
+            try:
+                sr = cv2.dnn_superres.DnnSuperResImpl_create()
+                name = "fsrcnn" if "fsrcnn" in item["file"].lower() else "espcn"
+                sr.readModel(path)
+                sr.setModel(name, item["scale"])
+                return sr, item
+            except Exception:
+                return None
+    return None
 
 
 def detect_faces(img):
@@ -258,7 +362,7 @@ def sharpen(img, amount):
 
 def enhance_image(img, settings, progress=None, fast_preview=False):
     """Run the full pipeline. `settings` keys: mode, preset, sharpen, denoise,
-    skin, clarity, vibrance, warmth.
+    skin, clarity, vibrance, warmth, model, quality_mode.
     """
     img = to_rgb(img)
     auto = bool(settings.get("auto"))
@@ -272,25 +376,28 @@ def enhance_image(img, settings, progress=None, fast_preview=False):
     warmth_value = clamp(int(settings.get("warmth", 0)), -50, 50)
     mode = settings.get("mode", "2k")
     target = TARGET_2K if mode == "2k" else TARGET_4K
+    model_id = settings.get("model") or load_model_manifest().get("default_realtime_upscale")
+    quality_mode = settings.get("quality_mode", "fast")
 
     _report(progress, 5, "Preparing image")
     if auto:
         img = auto_levels(img, 0.65)
         _report(progress, 12, "Auto clear & adjust")
         _report(progress, 17,
-                f"Detected {quality['faces']} face(s) — adaptive retouch" if quality["faces"]
+                f"Detected {quality['faces']} face(s) - adaptive retouch" if quality["faces"]
                 else "Adaptive adjustments ready")
     img = denoise(img, values["denoise"])
     _report(progress, 20, "Reducing noise")
 
     if values["skin"]:
-        face_only = (settings.get("preset") in ("portrait", "auto_retouch")
+        face_only = (settings.get("preset") in ("portrait", "auto_retouch", "face_beauty")
                      or bool(settings.get("_face_only")))
         img = smooth_skin(img, values["skin"], face_only=face_only)
     _report(progress, 38, "Retouching skin" if values["skin"] else "Keeping natural texture")
 
-    img = upscale(img, min(target, 4096), fast=fast_preview)
-    _report(progress, 62, f"Upscaling to {target}")
+    target = _cap_for_runtime(target)
+    img = upscale(img, target, fast=(fast_preview or quality_mode == "fast"), model_id=model_id, progress=progress)
+    _report(progress, 62, f"Upscaling to {target}px")
 
     img = clarity(img, values["clarity"])
     _report(progress, 74, "Adding clarity")
@@ -302,3 +409,18 @@ def enhance_image(img, settings, progress=None, fast_preview=False):
     img = sharpen(img, values["sharpen"])
     _report(progress, 100, "Final sharpening complete")
     return img
+
+
+def get_runtime_model_info(selected=None):
+    manifest = load_model_manifest()
+    models = available_upscale_models()
+    selected = selected or manifest.get("default_realtime_upscale")
+    selected_meta = next((m for m in models if m["id"] == selected), None)
+    return {
+        "selected": selected,
+        "selected_name": (selected_meta or {}).get("name", "Fast Lanczos (fallback)"),
+        "backend": (selected_meta or {}).get("backend", "lanczos-fallback"),
+        "attached_models": [m for m in models if m["attached"]],
+        "all_models": models,
+        "note": manifest.get("notes", ""),
+    }
