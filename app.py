@@ -29,6 +29,7 @@ except ImportError:
 
 from analysis import analyze_image, sniff_format
 from enhancement import CV2_AVAILABLE as ENHANCEMENT_CV2, PRESETS, enhance_image, get_runtime_model_info
+from ai_enhance import enhance_with_ai, provider_status as ai_provider_status
 from features_data import (
     ANALYSIS_BY_SLUG, ANALYSIS_FEATURES, ALL_SLUGS, CATEGORIES,
     FEATURE_BY_SLUG, FEATURES,
@@ -467,7 +468,9 @@ def enhance_studio():
 
 @app.route("/api/models")
 def api_models():
-    return jsonify(ok=True, **get_runtime_model_info(request.args.get("model")))
+    info = get_runtime_model_info(request.args.get("model"))
+    info["ai"] = ai_provider_status()
+    return jsonify(ok=True, **info)
 
 
 @app.route("/api/enhance", methods=["POST"])
@@ -493,6 +496,8 @@ def api_enhance():
     settings["mode"] = "4k" if request.form.get("mode") == "4k" else "2k"
     settings["quality_mode"] = request.form.get("quality_mode", "fast")
     settings["model"] = request.form.get("model") or None
+    settings["face_restore"] = request.form.get("face_restore", "1") != "0"
+    settings["face_model"] = request.form.get("face_model", "codeformer")
     settings["auto"] = bool(PRESETS[preset].get("auto"))
     settings["_explicit"] = explicit
 
@@ -509,14 +514,30 @@ def api_enhance():
     except Exception:
         return jsonify(ok=False, error="That file could not be read as an image."), 400
 
+    ai_meta = None
     try:
-        result = enhance_image(img, settings, progress=progress)
-    except Exception:
+        if settings["quality_mode"] == "ai":
+            result, ai_meta = enhance_with_ai(img, settings, progress=progress)
+        else:
+            result = enhance_image(img, settings, progress=progress)
+    except Exception as exc:
         logger.exception("Enhance Studio processing failed")
+        msg = str(exc)
+        if settings["quality_mode"] == "ai":
+            return jsonify(ok=False, error=msg, ai_required=True), 500
         return jsonify(ok=False, error="Enhancement failed. Try a smaller image."), 500
 
     token, dimensions, result_bytes = store_result(result)
     model_info = get_runtime_model_info(settings.get("model"))
+    if ai_meta:
+        model_info = {
+            **model_info,
+            "selected_name": f"Real-ESRGAN + {ai_meta.get('face_model','Face Restore').split('/')[-1]} (AI)",
+            "backend": "external-ai-api",
+            "ai": {**ai_provider_status(), **ai_meta},
+        }
+    else:
+        model_info["ai"] = ai_provider_status()
     payload = dict(
         ok=True,
         preview=pil_to_base64(result, max_dim=900, quality=82),
@@ -531,6 +552,7 @@ def api_enhance():
         auto=bool(settings["auto"]),
         quality_mode=settings["quality_mode"],
         model=model_info,
+        ai_used=bool(ai_meta),
         face_retouch=(
             preset in ("portrait", "face_beauty") or
             any("face(s)" in s["message"] and not s["message"].startswith("Detected 0")

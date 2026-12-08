@@ -39,13 +39,13 @@ PRESETS = {
             "sharpen and upscale. The sliders are filled in automatically from your image "
             "and you can still override any of them."
         ),
-        "settings": {"sharpen": 45, "denoise": 25, "skin": 70, "clarity": 35, "vibrance": 30, "warmth": 0},
+        "settings": {"sharpen": 65, "denoise": 30, "skin": 72, "clarity": 60, "vibrance": 40, "warmth": 6},
         "auto": True,
     },
     "face_beauty": {
         "label": "Face Beauty (CapCut-style)",
         "description": "Real-time face beauty: smoother skin, brighter tone, natural detail and sharp eyes. Face-aware when OpenCV is available.",
-        "settings": {"sharpen": 30, "denoise": 22, "skin": 78, "clarity": 28, "vibrance": 22, "warmth": 10},
+        "settings": {"sharpen": 50, "denoise": 28, "skin": 82, "clarity": 45, "vibrance": 35, "warmth": 10},
         "auto": True,
     },
     "auto": {
@@ -54,7 +54,7 @@ PRESETS = {
             "Automatically stretches contrast and balances colour, then adapts denoise, "
             "clarity and sharpening to the image. Used by the classic 2K and 4K buttons."
         ),
-        "settings": {"sharpen": 45, "denoise": 25, "skin": 15, "clarity": 35, "vibrance": 30, "warmth": 5},
+        "settings": {"sharpen": 60, "denoise": 25, "skin": 15, "clarity": 55, "vibrance": 35, "warmth": 5},
         "auto": True,
     },
     "portrait": {

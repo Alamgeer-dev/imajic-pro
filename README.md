@@ -77,7 +77,7 @@ Measured locally on an 800×600 source (worst-case synthetic noise):
 
 `POST /api/enhance` accepts `image`, `mode` (`2k`/`4k`), `preset` and the six slider values, and returns JSON with a small preview data URI, `result_url`, `download_url`, dimensions, elapsed time and progress stages.
 
-**Honest limitation:** this is fast classical image processing, not a generative AI super-resolution model. It restores perceived sharpness, smooths skin and removes noise, but it cannot invent brand-new facial detail the way Remini's neural models can. A heavy super-resolution model would exceed Vercel's function size limit; to add one, call an external API (Replicate, ModelScope, etc.) from `enhancement.py`.
+**AI HD mode (Remini-level):** set `REPLICATE_API_TOKEN` (Vercel/Render env var) to enable **AI HD** in the studio. This calls external GPU models via API: **Real-ESRGAN** for true super-resolution/upscaling and **CodeFormer/GFPGAN** for face restoration (real detail, not just color). Without the token, the app falls back to the fast local/classical real-time mode.
 
 ## Step 3 — Commit cleanly to GitHub
 
