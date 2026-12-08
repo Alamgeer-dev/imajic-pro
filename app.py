@@ -60,6 +60,9 @@ SERVERLESS = bool(os.environ.get("VERCEL") or os.environ.get("SERVERLESS"))
 SITE_URL = os.environ.get("SITE_URL", "").rstrip("/")
 GOOGLE_VERIFICATION = os.environ.get("GOOGLE_SITE_VERIFICATION", "")
 GOOGLE_ANALYTICS_ID = os.environ.get("GOOGLE_ANALYTICS_ID", "")
+# Vercel Blob (or any public URL) for the browser ONNX model.
+REAL_ESRGAN_ONNX_URL = os.environ.get("REAL_ESRGAN_ONNX_URL", "").strip()
+REAL_ESRGAN_ONNX_URLS = [u.strip() for u in os.environ.get("REAL_ESRGAN_ONNX_URLS", "").split(",") if u.strip()]
 MAX_UPLOAD_BYTES = int(os.environ.get(
     "MAX_UPLOAD_BYTES", 4_200_000 if SERVERLESS else 12 * 1024 * 1024
 ))
@@ -451,6 +454,14 @@ def index():
     return render_template("index.html", **context)
 
 
+def onnx_model_urls():
+    urls = []
+    for u in [REAL_ESRGAN_ONNX_URL, *REAL_ESRGAN_ONNX_URLS]:
+        if u and u not in urls:
+            urls.append(u)
+    return urls
+
+
 @app.route("/enhance")
 def enhance_studio():
     selected_preset = request.args.get("preset", "auto_retouch")
@@ -463,7 +474,8 @@ def enhance_studio():
                            target_2k=2048,
                            target_4k=3840,
                            face_retouch=ENHANCEMENT_CV2,
-                           model_info=model_info)
+                           model_info=model_info,
+                           onnx_model_urls=onnx_model_urls())
 
 
 @app.route("/api/models")

@@ -77,7 +77,9 @@ Measured locally on an 800×600 source (worst-case synthetic noise):
 
 `POST /api/enhance` accepts `image`, `mode` (`2k`/`4k`), `preset` and the six slider values, and returns JSON with a small preview data URI, `result_url`, `download_url`, dimensions, elapsed time and progress stages.
 
-**AI HD mode (Remini-level):** set `REPLICATE_API_TOKEN` (Vercel/Render env var) to enable **AI HD** in the studio. This calls external GPU models via API: **Real-ESRGAN** for true super-resolution/upscaling and **CodeFormer/GFPGAN** for face restoration (real detail, not just color). Without the token, the app falls back to the fast local/classical real-time mode.
+**AI HD mode (Remini-level):** set `REPLICATE_API_TOKEN` (Vercel/Render env var) to enable **AI HD Cloud** in the studio. This calls external GPU models via API: **Real-ESRGAN** for true super-resolution/upscaling and **CodeFormer/GFPGAN** for face restoration.
+
+**Real-ESRGAN ONNX (Browser, no API token):** the studio can run Real-ESRGAN x4 directly in the browser via `onnxruntime-web`. Put the model in Vercel Blob and set `REAL_ESRGAN_ONNX_URL` (or `REAL_ESRGAN_ONNX_URLS`) to the Blob public URL. The app will prefer that URL, then local `/static/models/real_esrgan_x4.onnx`, then HF fallback.
 
 ## Step 3 — Commit cleanly to GitHub
 
