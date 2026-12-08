@@ -172,15 +172,13 @@
   async function fetchModelWithProgress(urls, onProgress) {
     const cacheName = 'imajic-onnx-v1';
     const urlList = Array.isArray(urls) ? urls : [urls];
-    // cache check
+    // Prefer highest-priority URL (Vercel Blob) even if a lower-priority fallback is cached.
     if (window.caches) {
-      for (const url of urlList) {
-        try {
-          const cache = await caches.open(cacheName);
-          const cached = await cache.match(url);
-          if (cached) { onProgress(100, 'Model loaded from browser cache'); return { buf: await cached.arrayBuffer(), usedUrl: url }; }
-        } catch (e) {}
-      }
+      try {
+        const cache = await caches.open(cacheName);
+        const firstCached = await cache.match(urlList[0]);
+        if (firstCached) { onProgress(100, 'Model loaded from browser cache'); return { buf: await firstCached.arrayBuffer(), usedUrl: urlList[0] }; }
+      } catch (e) {}
     }
     let res = null, usedUrl = urlList[0], lastErr = null;
     for (const url of urlList) {
@@ -190,6 +188,16 @@
         if (!r.ok) throw new Error('HTTP ' + r.status);
         res = r; usedUrl = url; break;
       } catch (e) { lastErr = e; }
+    }
+    // If network fetch failed, fall back to any cached model.
+    if (!res && window.caches) {
+      for (const url of urlList) {
+        try {
+          const cache = await caches.open(cacheName);
+          const cached = await cache.match(url);
+          if (cached) { onProgress(100, 'Model loaded from browser cache (fallback)'); return { buf: await cached.arrayBuffer(), usedUrl: url }; }
+        } catch (e) {}
+      }
     }
     if (!res) throw new Error('Model load failed. Vercel Blob URL check karo (REAL_ESRGAN_ONNX_URL). ' + (lastErr ? lastErr.message : ''));
     const total = Number(res.headers.get('content-length') || 0);
