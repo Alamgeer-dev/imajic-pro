@@ -49,13 +49,20 @@
           </div>
 
           <div class="compare-stage" id="compareStage">
-            <img id="beforeImg" alt="Before" class="compare-img" />
-            <img id="afterImg" alt="After" class="compare-img compare-after-img" hidden />
+            <img id="beforeImg" alt="Before" class="compare-img compare-base" />
+            <div class="compare-overlay" id="afterWrap" aria-hidden="true">
+              <img id="afterImg" alt="After" class="compare-img compare-after-img" />
+            </div>
+            <div class="compare-divider" id="compareDivider" hidden></div>
+            <div class="compare-badge compare-badge-before">Before</div>
+            <div class="compare-badge compare-badge-after" id="afterBadge" hidden>After</div>
             <div class="compare-empty" id="compareEmpty">Upload an image to start</div>
           </div>
 
           <div class="mt-3" id="compareControls" hidden>
-            <label class="form-label small" for="compareRange">Before / After</label>
+            <label class="form-label small d-flex justify-content-between" for="compareRange">
+              <span>Before / After</span><span id="compareValue">50%</span>
+            </label>
             <input type="range" class="form-range" id="compareRange" min="0" max="100" value="50">
           </div>
 
@@ -76,6 +83,10 @@
   const enhanceBtn = document.getElementById('enhanceBtn');
   const beforeImg = document.getElementById('beforeImg');
   const afterImg = document.getElementById('afterImg');
+  const afterWrap = document.getElementById('afterWrap');
+  const compareDivider = document.getElementById('compareDivider');
+  const afterBadge = document.getElementById('afterBadge');
+  const compareValue = document.getElementById('compareValue');
   const empty = document.getElementById('compareEmpty');
   const compareControls = document.getElementById('compareControls');
   const compareRange = document.getElementById('compareRange');
@@ -113,14 +124,35 @@
   function clearError() { enhanceError.hidden = true; enhanceError.textContent = ''; }
   function clampNum(n, a, b){ return Math.max(a, Math.min(b, n)); }
 
+  function syncAfterSize() {
+    const stage = document.getElementById('compareStage');
+    const rect = stage.getBoundingClientRect();
+    // Match after-image render box to the visible stage so before/after align perfectly.
+    afterImg.style.width = rect.width + 'px';
+    afterImg.style.height = rect.height + 'px';
+  }
   function updateCompare() {
     const pos = Number(compareRange.value);
-    afterImg.style.clipPath = `inset(0 ${100 - pos}% 0 0)`;
+    afterWrap.style.width = pos + '%';
+    compareDivider.style.left = pos + '%';
+    compareValue.textContent = pos + '%';
+    syncAfterSize();
   }
+  function fitStageToImage(img) {
+    const stage = document.getElementById('compareStage');
+    const w = img.naturalWidth || img.width || 4;
+    const h = img.naturalHeight || img.height || 3;
+    stage.style.aspectRatio = w + ' / ' + h;
+    stage.classList.add('has-image');
+    // wait a frame so layout applies before measuring
+    requestAnimationFrame(syncAfterSize);
+  }
+  window.addEventListener('resize', () => { if (currentImage) { syncAfterSize(); updateCompare(); } });
   function resetResult() {
-    afterImg.hidden = true;
+    afterWrap.classList.remove('show');
     afterImg.removeAttribute('src');
-    compareControls.hidden = true;
+    compareDivider.hidden = true;
+    afterBadge.hidden = true;
     resultInfo.hidden = true;
     downloadLink.classList.add('disabled');
     downloadLink.setAttribute('aria-disabled', 'true');
@@ -139,7 +171,10 @@
     const img = new Image();
     img.onload = () => {
       currentImage = img;
+      beforeImg.onload = () => fitStageToImage(beforeImg);
       beforeImg.src = beforeUrl;
+      // size stage immediately too
+      fitStageToImage(img);
       empty.hidden = true;
       statusBadge.textContent = `Loaded ${img.naturalWidth}x${img.naturalHeight}`;
       compareControls.hidden = false;
@@ -393,13 +428,16 @@
       const out = await runRealEsrganOnnx(currentImage, (p, msg) => setProgress(p, msg));
       const dataUrl = out.toDataURL('image/jpeg', 0.92);
       afterImg.onload = () => {
-        afterImg.hidden = false;
+        afterWrap.classList.add('show');
+        compareDivider.hidden = false;
+        afterBadge.hidden = false;
         compareControls.hidden = false;
         compareRange.value = 50;
         updateCompare();
       };
       afterImg.src = dataUrl;
       beforeImg.src = beforeUrl || currentImage.src;
+      if (currentImage) fitStageToImage(currentImage);
       resultInfo.className = 'alert alert-success mt-3 mb-0';
       resultInfo.innerHTML = `<strong>Done.</strong> Real-ESRGAN (x4) enhanced output: ${out.width} x ${out.height}px. <span class="text-muted">Before/After slider use karo. (No API token)</span>`;
       resultInfo.hidden = false;
