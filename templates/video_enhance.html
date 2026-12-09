@@ -1,0 +1,204 @@
+﻿{% extends "base.html" %}
+{% block title %}Video Enhance - ImageMagic Pro{% endblock %}
+{% block description %}Upload a video and enhance it frame-by-frame with auto retouch, clarity, and upscale options. Audio is preserved when possible.{% endblock %}
+{% block canonical %}{{ site_url }}/video-enhance{% endblock %}
+
+{% block content %}
+<section class="section">
+  <div class="section-header">
+    <p class="eyebrow">New tool</p>
+    <h2 class="hero-title">Video Enhance</h2>
+    <p class="hero-subtitle">Video upload karo. Har frame par auto clear/retouch/enhance apply hota hai. Ye feature image feature list mein nahi, alag tool hai.</p>
+  </div>
+
+  <div class="row g-4">
+    <div class="col-lg-4">
+      <div class="card h-100">
+        <div class="card-body">
+          <form id="videoForm">
+            <label class="form-label" for="videoFile">Upload video</label>
+            <input class="form-control" type="file" id="videoFile" name="video" accept="video/mp4,video/webm,video/quicktime,video/x-matroska,video/*" required>
+            <div class="form-text">Supported: MP4, MOV, WEBM, MKV. For speed, long videos are trimmed automatically.</div>
+
+            <div class="mt-3">
+              <label class="form-label" for="videoPreset">Enhancement preset</label>
+              <select class="form-select" id="videoPreset" name="preset">
+                <option value="auto_retouch" selected>Auto Retouch (recommended)</option>
+                <option value="clarity">Clarity Boost</option>
+                <option value="restore">Old Video Restore</option>
+                <option value="portrait">Portrait Retouch</option>
+              </select>
+            </div>
+
+            <div class="mt-3">
+              <label class="form-label" for="videoMode">Output size</label>
+              <select class="form-select" id="videoMode" name="mode">
+                <option value="original">Original size (enhance only)</option>
+                <option value="hd">HD (1280p)</option>
+                <option value="fullhd" selected>Full HD (1920p)</option>
+                <option value="2k">2K (2048p)</option>
+              </select>
+            </div>
+
+            <div class="mt-3">
+              <label class="form-label" for="videoStrength">Enhancement strength: <span id="strengthValue">100%</span></label>
+              <input type="range" class="form-range" id="videoStrength" name="strength" min="50" max="150" value="100">
+            </div>
+
+            <div class="mt-3">
+              <label class="form-label" for="maxSeconds">Max duration to process (seconds)</label>
+              <input type="number" class="form-control" id="maxSeconds" name="max_seconds" min="2" max="60" value="15">
+              <div class="form-text">Server safety limit. Default 15s. Increase only on powerful server.</div>
+            </div>
+
+            <div class="d-grid gap-2 mt-4">
+              <button class="btn btn-primary btn-lg" id="videoEnhanceBtn" type="submit">Enhance Video</button>
+            </div>
+          </form>
+
+          <div class="mt-3 small text-muted" id="videoStatus">Requires OpenCV on server. Audio preserved when ffmpeg is available.</div>
+
+          <div class="mt-3" id="videoProgressArea" hidden>
+            <div class="d-flex justify-content-between small mb-1">
+              <span id="videoProgressText">Preparing...</span>
+              <span id="videoProgressPercent">0%</span>
+            </div>
+            <div class="progress" style="height: 10px;">
+              <div class="progress-bar progress-bar-striped progress-bar-animated" id="videoProgressBar" role="progressbar" style="width:0%"></div>
+            </div>
+          </div>
+
+          <div class="alert alert-danger mt-3 mb-0" id="videoError" hidden></div>
+          <div class="alert alert-success mt-3 mb-0" id="videoInfo" hidden></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-lg-8">
+      <div class="card h-100">
+        <div class="card-body">
+          <div class="d-flex justify-content-between align-items-center mb-2">
+            <h3 class="h6 mb-0">Preview</h3>
+            <span class="badge text-bg-light" id="videoBadge">Ready</span>
+          </div>
+
+          <div class="row g-3">
+            <div class="col-md-6">
+              <div class="small text-muted mb-1">Original</div>
+              <video id="originalVideo" class="w-100 rounded border bg-dark" controls playsinline muted style="max-height:420px;"></video>
+            </div>
+            <div class="col-md-6">
+              <div class="small text-muted mb-1">Enhanced</div>
+              <video id="enhancedVideo" class="w-100 rounded border bg-dark" controls playsinline style="max-height:420px;"></video>
+              <div class="text-muted small mt-2" id="enhancedPlaceholder">Enhanced video yahan show hoga.</div>
+            </div>
+          </div>
+
+          <div class="mt-3 d-flex gap-2 flex-wrap">
+            <a id="videoDownload" class="btn btn-outline-primary btn-sm disabled" href="#" download="imajic-video-enhanced.mp4" aria-disabled="true">Download enhanced video</a>
+          </div>
+          <p class="small text-muted mt-3 mb-0">Note: Video enhancement CPU-intensive hai. Vercel/serverless par short clips ke liye best hai; lambi videos ke liye Render/Railway ya local run use karein.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(() => {
+  const form = document.getElementById('videoForm');
+  const fileInput = document.getElementById('videoFile');
+  const btn = document.getElementById('videoEnhanceBtn');
+  const originalVideo = document.getElementById('originalVideo');
+  const enhancedVideo = document.getElementById('enhancedVideo');
+  const placeholder = document.getElementById('enhancedPlaceholder');
+  const progressArea = document.getElementById('videoProgressArea');
+  const progressBar = document.getElementById('videoProgressBar');
+  const progressText = document.getElementById('videoProgressText');
+  const progressPercent = document.getElementById('videoProgressPercent');
+  const errorBox = document.getElementById('videoError');
+  const infoBox = document.getElementById('videoInfo');
+  const badge = document.getElementById('videoBadge');
+  const download = document.getElementById('videoDownload');
+  const strength = document.getElementById('videoStrength');
+  const strengthValue = document.getElementById('strengthValue');
+
+  let originalUrl = null;
+  let enhancedUrl = null;
+
+  strength.addEventListener('input', () => { strengthValue.textContent = strength.value + '%'; });
+
+  function setProgress(pct, text) {
+    progressArea.hidden = false;
+    progressBar.style.width = pct + '%';
+    progressPercent.textContent = pct + '%';
+    if (text) progressText.textContent = text;
+  }
+  function showError(msg) { errorBox.textContent = msg; errorBox.hidden = false; }
+  function clearError() { errorBox.hidden = true; errorBox.textContent = ''; }
+
+  fileInput.addEventListener('change', () => {
+    const file = fileInput.files && fileInput.files[0];
+    if (!file) return;
+    if (originalUrl) URL.revokeObjectURL(originalUrl);
+    originalUrl = URL.createObjectURL(file);
+    originalVideo.src = originalUrl;
+    originalVideo.load();
+    badge.textContent = 'Loaded';
+    clearError();
+    infoBox.hidden = true;
+  });
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const file = fileInput.files && fileInput.files[0];
+    if (!file) { showError('Pehle video select karo.'); return; }
+    clearError();
+    infoBox.hidden = true;
+    btn.disabled = true;
+    badge.textContent = 'Uploading...';
+    setProgress(2, 'Uploading video...');
+
+    // fake progress while server processes (server returns when done)
+    let fake = 2;
+    const timer = setInterval(() => {
+      fake = Math.min(fake + (fake < 20 ? 2 : (fake < 85 ? 1 : 0)), 90);
+      setProgress(fake, fake < 20 ? 'Uploading video...' : 'Enhancing video frames on server...');
+    }, 1200);
+
+    try {
+      const fd = new FormData(form);
+      const res = await fetch('/api/video-enhance', { method: 'POST', body: fd });
+      const data = await res.json().catch(() => null);
+      clearInterval(timer);
+      if (!res.ok || !data || !data.ok) {
+        throw new Error((data && data.error) || 'Video enhancement failed.');
+      }
+      setProgress(100, 'Done');
+      if (enhancedUrl) URL.revokeObjectURL(enhancedUrl);
+      enhancedUrl = data.download_url;
+      enhancedVideo.src = enhancedUrl;
+      enhancedVideo.load();
+      placeholder.hidden = true;
+      download.href = data.download_url;
+      download.classList.remove('disabled');
+      download.removeAttribute('aria-disabled');
+      badge.textContent = 'Enhanced';
+      const meta = data.meta || {};
+      infoBox.className = 'alert alert-success mt-3 mb-0';
+      infoBox.textContent = `Done. ${meta.frames_processed || ''} frames processed (${meta.output_width || '?'}x${meta.output_height || '?'}).` + (meta.audio_preserved ? ' Audio preserved.' : ' Audio not preserved (ffmpeg unavailable).') + (meta.limited ? ' Note: video was trimmed by duration limit.' : '');
+      infoBox.hidden = false;
+    } catch (err) {
+      clearInterval(timer);
+      showError(err.message || 'Video enhancement failed.');
+      badge.textContent = 'Error';
+      progressArea.hidden = true;
+    } finally {
+      btn.disabled = false;
+    }
+  });
+})();
+</script>
+{% endblock %}

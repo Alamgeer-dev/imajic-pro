@@ -6,7 +6,7 @@
   <div class="section-header">
     <p class="eyebrow">Real-ESRGAN only</p>
     <h2 class="hero-title">One-click AI Enhance</h2>
-    <p class="hero-subtitle">Image upload karo. Vercel Blob par uploaded Real-ESRGAN model se auto enhance/upscale hogi. Koi API token nahi.</p>
+    <p class="hero-subtitle">Image upload karo. Vercel Blob par uploaded Real-ESRGAN model (realesr_general_x4v3_fp16.onnx) se auto enhance/upscale hogi. Koi API token nahi.</p>
   </div>
 
   <div class="row g-4">
@@ -21,7 +21,7 @@
             <button class="btn btn-primary btn-lg" id="enhanceBtn" type="button">Auto Enhance (Real-ESRGAN)</button>
           </div>
 
-          <div class="mt-3 small text-muted" id="modelStatus">Model: Real-ESRGAN x4 (Vercel Blob)</div>
+          <div class="mt-3 small text-muted" id="modelStatus">Model: Real-ESRGAN (Vercel Blob)</div>
           <div class="mt-1 small text-muted">Large image par pehli baar model load hota hai, phir cache se fast. WebGPU ho to aur fast.</div>
 
           <div class="mt-3" id="progressArea" hidden>
@@ -94,6 +94,7 @@
   // Prefer configured Vercel Blob URL(s), then local app-hosted model, then HF fallback.
   const ONNX_MODEL_URLS = [
     {% for u in onnx_model_urls %}{{ u|tojson }},{% endfor %}
+    '/static/models/realesr_general_x4v3_fp16.onnx',
     '/static/models/real_esrgan_x4.onnx',
     'https://huggingface.co/facefusion/models-3.0.0/resolve/main/real_esrgan_x4.onnx?download=true'
   ].filter(Boolean);
@@ -173,7 +174,7 @@
   }
 
   async function fetchModelWithProgress(urls, onProgress) {
-    const cacheName = 'imajic-onnx-v1';
+    const cacheName = 'imajic-onnx-v2';
     const urlList = Array.isArray(urls) ? urls : [urls];
     // Prefer highest-priority URL (Vercel Blob) even if a lower-priority fallback is cached.
     if (window.caches) {
@@ -233,10 +234,10 @@
     onnxSessionPromise = (async () => {
       onProgress(2, 'Loading ONNX Runtime...');
       const ort = await ensureOrt();
-      onProgress(5, 'Loading Real-ESRGAN model (Vercel Blob)...');
+      onProgress(5, 'Loading Real-ESRGAN model (Vercel Blob/URL)...');
       const {buf: modelBuf, usedUrl} = await fetchModelWithProgress(ONNX_MODEL_URLS, (p, msg) => onProgress(5 + Math.round(p * 0.55), msg));
       const sourceLabel = (usedUrl.includes('blob.vercel') ? 'Vercel Blob' : (usedUrl.startsWith('/') ? 'Local app' : 'Remote'));
-      document.getElementById('modelStatus').textContent = 'Model: Real-ESRGAN x4 (' + sourceLabel + ')';
+      document.getElementById('modelStatus').textContent = 'Model: Real-ESRGAN (' + sourceLabel + ')';
       onProgress(62, 'Initializing Real-ESRGAN model...');
       // Prefer WebGPU for speed; fall back to WASM. (No API token)
       let sess = null;
@@ -245,7 +246,7 @@
         try {
           sess = await ort.InferenceSession.create(modelBuf, { executionProviders: [ep], graphOptimizationLevel: 'all' });
           onnxProvider = ep;
-          document.getElementById('modelStatus').textContent = 'Model: Real-ESRGAN x4 (' + sourceLabel + ', ' + ep.toUpperCase() + ')';
+          document.getElementById('modelStatus').textContent = 'Model: Real-ESRGAN (' + sourceLabel + ', ' + ep.toUpperCase() + ')';
           break;
         } catch (e) { if (ep === providers[providers.length - 1]) throw e; }
       }
@@ -379,7 +380,7 @@
       afterImg.src = dataUrl;
       beforeImg.src = beforeUrl || currentImage.src;
       resultInfo.className = 'alert alert-success mt-3 mb-0';
-      resultInfo.innerHTML = `<strong>Done.</strong> Real-ESRGAN enhanced output: ${out.width} x ${out.height}px. <span class="text-muted">Before/After slider use karo. (No API token)</span>`;
+      resultInfo.innerHTML = `<strong>Done.</strong> Real-ESRGAN (x4) enhanced output: ${out.width} x ${out.height}px. <span class="text-muted">Before/After slider use karo. (No API token)</span>`;
       resultInfo.hidden = false;
       downloadLink.href = dataUrl;
       downloadLink.download = 'imajic-realesrgan-enhanced.jpg';

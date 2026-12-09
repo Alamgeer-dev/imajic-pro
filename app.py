@@ -34,6 +34,7 @@ from features_data import (
     ANALYSIS_BY_SLUG, ANALYSIS_FEATURES, ALL_SLUGS, CATEGORIES,
     FEATURE_BY_SLUG, FEATURES,
 )
+from video_enhance import enhance_video, VIDEO_PRESETS, VIDEO_MODES, CV2_AVAILABLE as VIDEO_CV2_AVAILABLE
 
 logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO"))
 logger = logging.getLogger("imajic")
@@ -66,6 +67,9 @@ REAL_ESRGAN_ONNX_URLS = [u.strip() for u in os.environ.get("REAL_ESRGAN_ONNX_URL
 MAX_UPLOAD_BYTES = int(os.environ.get(
     "MAX_UPLOAD_BYTES", 4_200_000 if SERVERLESS else 12 * 1024 * 1024
 ))
+MAX_VIDEO_UPLOAD_BYTES = int(os.environ.get(
+    "MAX_VIDEO_UPLOAD_BYTES", 4_200_000 if SERVERLESS else 40 * 1024 * 1024
+))
 MAX_IMAGE_PIXELS = 40_000_000
 MAX_OUTPUT_DIM = int(os.environ.get(
     "MAX_OUTPUT_DIM", 2048 if SERVERLESS else 4096
@@ -76,7 +80,8 @@ RESULT_JPEG_QUALITY = int(os.environ.get(
 ))
 
 Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS
-app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_BYTES
+# Allow the larger of image/video limits at Flask level; endpoints enforce their own caps.
+app.config["MAX_CONTENT_LENGTH"] = max(MAX_UPLOAD_BYTES, MAX_VIDEO_UPLOAD_BYTES)
 app.config["SITE_URL"] = SITE_URL
 
 
@@ -462,6 +467,96 @@ def onnx_model_urls():
     return urls
 
 
+@app.route("/video-enhance")
+def video_enhance_page():
+    return render_template("video_enhance.html", video_presets=VIDEO_PRESETS, video_modes=VIDEO_MODES, cv2_available=VIDEO_CV2_AVAILABLE)
+
+
+@app.route("/api/video-enhance", methods=["POST"])
+def api_video_enhance():
+    if not VIDEO_CV2_AVAILABLE:
+        return jsonify(ok=False, error="Video enhancement requires OpenCV (opencv-python-headless) installed on server."), 500
+    if "video" not in request.files or not request.files["video"].filename:
+        return jsonify(ok=False, error="Please choose a video file."), 400
+
+    file = request.files["video"]
+    filename = file.filename or "video.mp4"
+    ext = ("." + filename.rsplit(".", 1)[-1].lower()) if "." in filename else ".mp4"
+    if ext not in {".mp4", ".mov", ".webm", ".mkv", ".avi", ".m4v"}:
+        return jsonify(ok=False, error="Unsupported video format. Use MP4, MOV, WEBM, MKV."), 400
+
+    preset = request.form.get("preset", "auto_retouch")
+    mode = request.form.get("mode", "fullhd")
+    try:
+        strength = int(request.form.get("strength", "100"))
+    except (TypeError, ValueError):
+        strength = 100
+    try:
+        max_seconds = float(request.form.get("max_seconds", "15"))
+    except (TypeError, ValueError):
+        max_seconds = 15.0
+    max_seconds = max(2.0, min(60.0, max_seconds))
+
+    in_fd, in_path = tempfile.mkstemp(prefix="imajic_vid_in_", suffix=ext)
+    os.close(in_fd)
+    out_fd, out_path = tempfile.mkstemp(prefix="imajic_vid_out_", suffix=".mp4")
+    os.close(out_fd)
+    try:
+        file.save(in_path)
+        size = os.path.getsize(in_path)
+        max_video_bytes = int(os.environ.get("MAX_VIDEO_UPLOAD_BYTES", str(40 * 1024 * 1024)))
+        if size <= 0:
+            return jsonify(ok=False, error="Uploaded video is empty."), 400
+        if size > max_video_bytes:
+            return jsonify(ok=False, error=f"Video too large (max {max_video_bytes // (1024*1024)} MB for this server)."), 413
+
+        meta = enhance_video(
+            in_path,
+            out_path,
+            preset=preset,
+            mode=mode,
+            strength=strength,
+            max_seconds=max_seconds,
+            max_frames=int(os.environ.get("MAX_VIDEO_FRAMES", "450")),
+        )
+
+        with open(out_path, "rb") as f:
+            data = f.read()
+        token = uuid.uuid4().hex
+        with STORE_LOCK:
+            RESULT_STORE[token] = {
+                "data": data,
+                "mime": "video/mp4",
+                "ts": time.time(),
+                "dimensions": (meta.get("output_width", 0), meta.get("output_height", 0)),
+                "kind": "video",
+                "name": "imajic-video-enhanced.mp4",
+            }
+        prune_store()
+        payload = dict(
+            ok=True,
+            result_url=url_for("result_image", token=token),
+            download_url=url_for("download_image", token=token),
+            meta=meta,
+        )
+        if SERVERLESS:
+            payload["download_data"] = "data:video/mp4;base64," + base64.b64encode(data).decode()
+            payload["download_name"] = "imajic-video-enhanced.mp4"
+        return jsonify(payload)
+    except RuntimeError as exc:
+        return jsonify(ok=False, error=str(exc)), 400
+    except Exception:
+        logger.exception("Video enhancement failed")
+        return jsonify(ok=False, error="Video enhancement failed. Try a shorter/smaller clip."), 500
+    finally:
+        for p in (in_path, out_path):
+            try:
+                if os.path.exists(p):
+                    os.remove(p)
+            except Exception:
+                pass
+
+
 @app.route("/enhance")
 def enhance_studio():
     return render_template("enhance.html", onnx_model_urls=onnx_model_urls())
@@ -620,24 +715,42 @@ def feature_detail(slug):
                            enhance_preset=enhance_preset)
 
 
-@app.route("/result/<token>")
-def result_image(token):
+def _store_item_or_404(token):
     item = RESULT_STORE.get(token)
     if not item:
         abort(404)
-    response = Response(item["data"], mimetype=item["mime"])
+    return item
+
+
+@app.route("/result/<token>")
+def result_image(token):
+    """Serve a processed image/video result (keeps original endpoint name for url_for)."""
+    item = _store_item_or_404(token)
+    response = Response(item["data"], mimetype=item.get("mime", "application/octet-stream"))
     response.headers["Cache-Control"] = "private, max-age=3600"
     return response
 
 
+# Alias name used by newer code
+result_file = result_image
+
+
 @app.route("/download/<token>")
 def download_image(token):
-    item = RESULT_STORE.get(token)
-    if not item:
-        abort(404)
-    response = Response(item["data"], mimetype=item["mime"])
-    response.headers["Content-Disposition"] = f'attachment; filename="processed-{token[:8]}.jpg"'
+    """Download a processed result (keeps original endpoint name for url_for)."""
+    item = _store_item_or_404(token)
+    mime = item.get("mime", "application/octet-stream")
+    name = item.get("name")
+    if not name:
+        ext = "mp4" if mime == "video/mp4" else "jpg"
+        name = f"processed-{token[:8]}.{ext}"
+    response = Response(item["data"], mimetype=mime)
+    response.headers["Content-Disposition"] = f'attachment; filename="{name}"'
     return response
+
+
+# Alias name used by newer code
+download_file = download_image
 
 
 @app.route("/robots.txt")
@@ -649,7 +762,7 @@ def robots():
 @app.route("/sitemap.xml")
 def sitemap():
     today = datetime.now(timezone.utc).date().isoformat()
-    paths = ["/", "/enhance", "/features"] + [
+    paths = ["/", "/enhance", "/video-enhance", "/features"] + [
         f"/features/{slug}" for slug in list(FEATURE_BY_SLUG) + list(ANALYSIS_BY_SLUG)
     ]
     urls = "".join(
