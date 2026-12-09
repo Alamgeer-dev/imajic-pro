@@ -21,8 +21,8 @@
             <button class="btn btn-primary btn-lg" id="enhanceBtn" type="button">Auto Enhance (Real-ESRGAN)</button>
           </div>
 
-          <div class="mt-3 small text-muted" id="modelStatus">Model: Real-ESRGAN (Vercel Blob)</div>
-          <div class="mt-1 small text-muted">Large image par pehli baar model load hota hai, phir cache se fast. WebGPU ho to aur fast.</div>
+          <div class="mt-3 small text-muted" id="modelStatus">Model: realesr_general_x4v3_fp16.onnx</div>
+          <div class="mt-1 small text-muted">Sirf yahi model use hoga. Pehli load me time lagega (cache baad me fast). Best: Chrome/Edge WebGPU.</div>
 
           <div class="mt-3" id="progressArea" hidden>
             <div class="d-flex justify-content-between small mb-1">
@@ -91,12 +91,10 @@
   let currentImage = null;
   let beforeUrl = null;
 
-  // Prefer configured Vercel Blob URL(s), then local app-hosted model, then HF fallback.
+  // Prefer configured Vercel Blob URL(s). Default model: realesr_general_x4v3_fp16.onnx (only model).
   const ONNX_MODEL_URLS = [
     {% for u in onnx_model_urls %}{{ u|tojson }},{% endfor %}
-    '/static/models/realesr_general_x4v3_fp16.onnx',
-    '/static/models/real_esrgan_x4.onnx',
-    'https://huggingface.co/facefusion/models-3.0.0/resolve/main/real_esrgan_x4.onnx?download=true'
+    '/static/models/realesr_general_x4v3_fp16.onnx'
   ].filter(Boolean);
   const ORT_CDN = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/';
   let ortReady = null;
@@ -234,24 +232,47 @@
     onnxSessionPromise = (async () => {
       onProgress(2, 'Loading ONNX Runtime...');
       const ort = await ensureOrt();
-      onProgress(5, 'Loading Real-ESRGAN model (Vercel Blob/URL)...');
-      const {buf: modelBuf, usedUrl} = await fetchModelWithProgress(ONNX_MODEL_URLS, (p, msg) => onProgress(5 + Math.round(p * 0.55), msg));
-      const sourceLabel = (usedUrl.includes('blob.vercel') ? 'Vercel Blob' : (usedUrl.startsWith('/') ? 'Local app' : 'Remote'));
-      document.getElementById('modelStatus').textContent = 'Model: Real-ESRGAN (' + sourceLabel + ')';
-      onProgress(62, 'Initializing Real-ESRGAN model...');
-      // Prefer WebGPU for speed; fall back to WASM. (No API token)
-      let sess = null;
-      const providers = ('gpu' in navigator) ? ['webgpu', 'wasm'] : ['wasm'];
-      for (const ep of providers) {
+      const errors = [];
+      // Only configured model(s). No extra fallback models.
+      for (let i = 0; i < ONNX_MODEL_URLS.length; i++) {
+        const url = ONNX_MODEL_URLS[i];
         try {
-          sess = await ort.InferenceSession.create(modelBuf, { executionProviders: [ep], graphOptimizationLevel: 'all' });
-          onnxProvider = ep;
-          document.getElementById('modelStatus').textContent = 'Model: Real-ESRGAN (' + sourceLabel + ', ' + ep.toUpperCase() + ')';
-          break;
-        } catch (e) { if (ep === providers[providers.length - 1]) throw e; }
+          onProgress(5, 'Loading model (' + (i + 1) + '/' + ONNX_MODEL_URLS.length + ')...');
+          const {buf: modelBuf, usedUrl} = await fetchModelWithProgress([url], (p, msg) => onProgress(5 + Math.round(p * 0.55), msg));
+          const sourceLabel = (usedUrl.includes('blob.vercel') ? 'Vercel Blob' : (usedUrl.startsWith('/') ? 'Local app' : 'Remote'));
+          document.getElementById('modelStatus').textContent = 'Model: realesr_general_x4v3_fp16.onnx (' + sourceLabel + ')';
+          onProgress(62, 'Initializing model...');
+          // realesr_general_x4v3_fp16 may require WebGPU in browsers; try WebGPU then WASM.
+          let sess = null;
+          const providers = ('gpu' in navigator) ? ['webgpu', 'wasm'] : ['wasm'];
+          let initErr = null;
+          for (const ep of providers) {
+            try {
+              const sessionOpts = { executionProviders: [ep], graphOptimizationLevel: 'all' };
+              // Some ORT-web builds need explicit wasm options; harmless otherwise.
+              if (ep === 'wasm') {
+                sessionOpts.executionProviders = [{ name: 'wasm' }];
+              }
+              sess = await ort.InferenceSession.create(modelBuf, sessionOpts);
+              onnxProvider = ep;
+              document.getElementById('modelStatus').textContent = 'Model: realesr_general_x4v3_fp16.onnx (' + sourceLabel + ', ' + ep.toUpperCase() + ')';
+              break;
+            } catch (e) { initErr = e; }
+          }
+          if (!sess) throw initErr || new Error('Could not initialize ONNX session');
+          onnxSession = sess;
+          return sess;
+        } catch (e) {
+          const msg = (e && e.message ? e.message : String(e)).slice(0, 300);
+          errors.push((url || 'model') + ' :: ' + msg);
+          console.warn('Model failed:', url, e);
+        }
       }
-      onnxSession = sess;
-      return sess;
+      const detail = errors.join(' | ');
+      if (/invalid model|two nodes with same node name|protobuf parsing failed/i.test(detail)) {
+        throw new Error('Model ONNX Runtime Web me load nahi hua (invalid/unsupported graph). realesr_general_x4v3_fp16.onnx ka web-compatible export chahiye (same-name duplicate nodes fix). Browser WebGPU me try karein; agar phir bhi fail ho to model ko ORT-web compatible ONNX (fp16/fp32) se replace karein. Details: ' + detail.slice(0, 500));
+      }
+      throw new Error('Model load/init failed. ' + detail.slice(0, 500));
     })();
     try { return await onnxSessionPromise; }
     finally { if (!onnxSession) onnxSessionPromise = null; }
@@ -391,7 +412,9 @@
       hideProgressLater();
     } catch (err) {
       console.error(err);
-      showError((err && err.message ? err.message : 'Enhancement failed.') + ' (Tip: REAL_ESRGAN_ONNX_URL Vercel env me set ho aur Blob public ho.)');
+      const msg = (err && err.message) ? err.message : 'Enhancement failed.';
+      const tip = (/REAL_ESRGAN_ONNX_URL/.test(msg) || /Blob public/.test(msg)) ? '' : ' (Tip: REAL_ESRGAN_ONNX_URL Vercel env me public Blob URL set ho, aur latest code deploy ho.)';
+      showError(msg + tip);
       statusBadge.textContent = 'Error';
       progressArea.hidden = true;
     } finally {

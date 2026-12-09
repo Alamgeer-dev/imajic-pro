@@ -460,6 +460,11 @@ def index():
 
 
 def onnx_model_urls():
+    """Preferred browser ONNX model URLs.
+
+    Default is the user-provided Vercel Blob model only.
+    Set REAL_ESRGAN_ONNX_URL/REAL_ESRGAN_ONNX_URLS in Vercel env.
+    """
     urls = []
     for u in [REAL_ESRGAN_ONNX_URL, *REAL_ESRGAN_ONNX_URLS]:
         if u and u not in urls:
