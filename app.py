@@ -490,14 +490,12 @@ def api_video_enhance():
     if ext not in {".mp4", ".mov", ".webm", ".mkv", ".avi", ".m4v"}:
         return jsonify(ok=False, error="Unsupported video format. Use MP4, MOV, WEBM, MKV."), 400
 
-    preset = request.form.get("preset", "auto_retouch")
-    mode = request.form.get("mode", "fullhd")
+    # One-click auto mode (like image enhance). Ignore manual tuning from client.
+    preset = "auto_retouch"
+    mode = "fullhd"
+    strength = 100
     try:
-        strength = int(request.form.get("strength", "100"))
-    except (TypeError, ValueError):
-        strength = 100
-    try:
-        max_seconds = float(request.form.get("max_seconds", "15"))
+        max_seconds = float(os.environ.get("VIDEO_MAX_SECONDS_DEFAULT", "15"))
     except (TypeError, ValueError):
         max_seconds = 15.0
     max_seconds = max(2.0, min(60.0, max_seconds))

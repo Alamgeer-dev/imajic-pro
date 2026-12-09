@@ -150,13 +150,11 @@ def enhance_video(
     # For video we want predictable output size, so we enhance at source/target then resize.
     # Use "original" enhancement mode via direct pipeline: run enhance_image with target matching desired.
     # Simpler: set mode based on target.
-    if target is None:
-        enhance_target_mode = "2k"  # won't upscale if already larger; we will downscale back
-    elif target <= 2048:
-        enhance_target_mode = "2k"
-    else:
-        enhance_target_mode = "4k"
+    # Use 2k enhancement path for speed/consistency; final output is resized to requested size.
+    enhance_target_mode = "2k"
     settings["mode"] = enhance_target_mode
+    # Auto-adjust only (no manual user tuning). Let enhancement auto logic decide details.
+    settings["_explicit"] = []
 
     tmp_silent = output_path + ".silent.mp4"
     fourcc = cv2.VideoWriter_fourcc(*"mp4v")

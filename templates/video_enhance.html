@@ -6,9 +6,9 @@
 {% block content %}
 <section class="section">
   <div class="section-header">
-    <p class="eyebrow">New tool</p>
+    <p class="eyebrow">One-click video tool</p>
     <h2 class="hero-title">Video Enhance</h2>
-    <p class="hero-subtitle">Video upload karo. Har frame par auto clear/retouch/enhance apply hota hai. Ye feature image feature list mein nahi, alag tool hai.</p>
+    <p class="hero-subtitle">Video upload karo aur 1 click me auto enhance/adjust ho jayega. Image enhance ki tarah auto retouch, clarity, color aur brightness balance apply hota hai.</p>
   </div>
 
   <div class="row g-4">
@@ -18,42 +18,17 @@
           <form id="videoForm">
             <label class="form-label" for="videoFile">Upload video</label>
             <input class="form-control" type="file" id="videoFile" name="video" accept="video/mp4,video/webm,video/quicktime,video/x-matroska,video/*" required>
-            <div class="form-text">Supported: MP4, MOV, WEBM, MKV. For speed, long videos are trimmed automatically.</div>
+            <div class="form-text">MP4/MOV/WEBM/MKV. Sirf upload karo, baqi auto.</div>
 
-            <div class="mt-3">
-              <label class="form-label" for="videoPreset">Enhancement preset</label>
-              <select class="form-select" id="videoPreset" name="preset">
-                <option value="auto_retouch" selected>Auto Retouch (recommended)</option>
-                <option value="clarity">Clarity Boost</option>
-                <option value="restore">Old Video Restore</option>
-                <option value="portrait">Portrait Retouch</option>
-              </select>
-            </div>
-
-            <div class="mt-3">
-              <label class="form-label" for="videoMode">Output size</label>
-              <select class="form-select" id="videoMode" name="mode">
-                <option value="original">Original size (enhance only)</option>
-                <option value="hd">HD (1280p)</option>
-                <option value="fullhd" selected>Full HD (1920p)</option>
-                <option value="2k">2K (2048p)</option>
-              </select>
-            </div>
-
-            <div class="mt-3">
-              <label class="form-label" for="videoStrength">Enhancement strength: <span id="strengthValue">100%</span></label>
-              <input type="range" class="form-range" id="videoStrength" name="strength" min="50" max="150" value="100">
-            </div>
-
-            <div class="mt-3">
-              <label class="form-label" for="maxSeconds">Max duration to process (seconds)</label>
-              <input type="number" class="form-control" id="maxSeconds" name="max_seconds" min="2" max="60" value="15">
-              <div class="form-text">Server safety limit. Default 15s. Increase only on powerful server.</div>
-            </div>
+            <input type="hidden" id="videoPreset" name="preset" value="auto_retouch">
+            <input type="hidden" id="videoMode" name="mode" value="fullhd">
+            <input type="hidden" id="videoStrength" name="strength" value="100">
+            <input type="hidden" id="maxSeconds" name="max_seconds" value="15">
 
             <div class="d-grid gap-2 mt-4">
-              <button class="btn btn-primary btn-lg" id="videoEnhanceBtn" type="submit">Enhance Video</button>
+              <button class="btn btn-primary btn-lg" id="videoEnhanceBtn" type="submit">Auto Enhance Video</button>
             </div>
+            <div class="small text-muted mt-2">Auto mode: clear + adjust + retouch. Output: Full HD (or original if already smaller). Max 15s clip (server safe).</div>
           </form>
 
           <div class="mt-3 small text-muted" id="videoStatus">Requires OpenCV on server. Audio preserved when ffmpeg is available.</div>
@@ -122,13 +97,9 @@
   const infoBox = document.getElementById('videoInfo');
   const badge = document.getElementById('videoBadge');
   const download = document.getElementById('videoDownload');
-  const strength = document.getElementById('videoStrength');
-  const strengthValue = document.getElementById('strengthValue');
 
   let originalUrl = null;
   let enhancedUrl = null;
-
-  strength.addEventListener('input', () => { strengthValue.textContent = strength.value + '%'; });
 
   function setProgress(pct, text) {
     progressArea.hidden = false;
@@ -177,7 +148,7 @@
         throw new Error((data && data.error) || 'Video enhancement failed.');
       }
       setProgress(100, 'Done');
-      if (enhancedUrl) URL.revokeObjectURL(enhancedUrl);
+      if (enhancedUrl && enhancedUrl.startsWith('blob:')) URL.revokeObjectURL(enhancedUrl);
       enhancedUrl = data.download_url;
       enhancedVideo.src = enhancedUrl;
       enhancedVideo.load();
@@ -188,7 +159,7 @@
       badge.textContent = 'Enhanced';
       const meta = data.meta || {};
       infoBox.className = 'alert alert-success mt-3 mb-0';
-      infoBox.textContent = `Done. ${meta.frames_processed || ''} frames processed (${meta.output_width || '?'}x${meta.output_height || '?'}).` + (meta.audio_preserved ? ' Audio preserved.' : ' Audio not preserved (ffmpeg unavailable).') + (meta.limited ? ' Note: video was trimmed by duration limit.' : '');
+      infoBox.textContent = `Auto enhance complete. ${meta.frames_processed || ''} frames processed (${meta.output_width || '?'}x${meta.output_height || '?'}).` + (meta.audio_preserved ? ' Audio preserved.' : ' Audio not preserved (ffmpeg unavailable).') + (meta.limited ? ' Trimmed by server limit.' : '');
       infoBox.hidden = false;
     } catch (err) {
       clearInterval(timer);
