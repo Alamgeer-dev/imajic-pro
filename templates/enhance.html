@@ -48,22 +48,21 @@
             <span class="badge text-bg-light" id="statusBadge">Ready</span>
           </div>
 
-          <div class="compare-stage" id="compareStage">
-            <img id="beforeImg" alt="Before" class="compare-img compare-base" />
-            <div class="compare-overlay" id="afterWrap" aria-hidden="true">
-              <img id="afterImg" alt="After" class="compare-img compare-after-img" />
+          <div class="compare-stage compare-side" id="compareStage">
+            <div class="compare-panel">
+              <div class="compare-panel-label">Before</div>
+              <div class="compare-frame">
+                <img id="beforeImg" alt="Before" class="compare-img" />
+                <div class="compare-empty" id="compareEmpty">Upload an image to start</div>
+              </div>
             </div>
-            <div class="compare-divider" id="compareDivider" hidden></div>
-            <div class="compare-badge compare-badge-before">Before</div>
-            <div class="compare-badge compare-badge-after" id="afterBadge" hidden>After</div>
-            <div class="compare-empty" id="compareEmpty">Upload an image to start</div>
-          </div>
-
-          <div class="mt-3" id="compareControls" hidden>
-            <label class="form-label small d-flex justify-content-between" for="compareRange">
-              <span>Before / After</span><span id="compareValue">50%</span>
-            </label>
-            <input type="range" class="form-range" id="compareRange" min="0" max="100" value="50">
+            <div class="compare-panel">
+              <div class="compare-panel-label">After</div>
+              <div class="compare-frame">
+                <img id="afterImg" alt="After" class="compare-img" hidden />
+                <div class="compare-empty compare-empty-after" id="afterEmpty">Enhanced result yahan dikhega</div>
+              </div>
+            </div>
           </div>
 
           <div class="mt-3 d-flex gap-2 flex-wrap">
@@ -83,13 +82,8 @@
   const enhanceBtn = document.getElementById('enhanceBtn');
   const beforeImg = document.getElementById('beforeImg');
   const afterImg = document.getElementById('afterImg');
-  const afterWrap = document.getElementById('afterWrap');
-  const compareDivider = document.getElementById('compareDivider');
-  const afterBadge = document.getElementById('afterBadge');
-  const compareValue = document.getElementById('compareValue');
   const empty = document.getElementById('compareEmpty');
-  const compareControls = document.getElementById('compareControls');
-  const compareRange = document.getElementById('compareRange');
+  const afterEmpty = document.getElementById('afterEmpty');
   const progressArea = document.getElementById('progressArea');
   const progressBar = document.getElementById('progressBar');
   const progressText = document.getElementById('progressText');
@@ -124,41 +118,21 @@
   function clearError() { enhanceError.hidden = true; enhanceError.textContent = ''; }
   function clampNum(n, a, b){ return Math.max(a, Math.min(b, n)); }
 
-  function syncAfterSize() {
-    const stage = document.getElementById('compareStage');
-    const rect = stage.getBoundingClientRect();
-    // Match after-image render box to the visible stage so before/after align perfectly.
-    afterImg.style.width = rect.width + 'px';
-    afterImg.style.height = rect.height + 'px';
-  }
-  function updateCompare() {
-    const pos = Number(compareRange.value);
-    afterWrap.style.width = pos + '%';
-    compareDivider.style.left = pos + '%';
-    compareValue.textContent = pos + '%';
-    syncAfterSize();
-  }
   function fitStageToImage(img) {
     const stage = document.getElementById('compareStage');
     const w = img.naturalWidth || img.width || 4;
     const h = img.naturalHeight || img.height || 3;
-    stage.style.aspectRatio = w + ' / ' + h;
+    stage.style.setProperty('--compare-ar', w + ' / ' + h);
     stage.classList.add('has-image');
-    // wait a frame so layout applies before measuring
-    requestAnimationFrame(syncAfterSize);
   }
-  window.addEventListener('resize', () => { if (currentImage) { syncAfterSize(); updateCompare(); } });
   function resetResult() {
-    afterWrap.classList.remove('show');
+    afterImg.hidden = true;
     afterImg.removeAttribute('src');
-    compareDivider.hidden = true;
-    afterBadge.hidden = true;
+    if (afterEmpty) afterEmpty.hidden = false;
     resultInfo.hidden = true;
     downloadLink.classList.add('disabled');
     downloadLink.setAttribute('aria-disabled', 'true');
     downloadLink.href = '#';
-    compareRange.value = 50;
-    updateCompare();
   }
 
   fileInput.addEventListener('change', () => {
@@ -173,12 +147,10 @@
       currentImage = img;
       beforeImg.onload = () => fitStageToImage(beforeImg);
       beforeImg.src = beforeUrl;
-      // size stage immediately too
       fitStageToImage(img);
       empty.hidden = true;
       statusBadge.textContent = `Loaded ${img.naturalWidth}x${img.naturalHeight}`;
-      compareControls.hidden = false;
-      updateCompare();
+      resetResult();
     };
     img.onerror = () => showError('Image load nahi ho saki. Dusri image try karo.');
     img.src = beforeUrl;
@@ -428,12 +400,9 @@
       const out = await runRealEsrganOnnx(currentImage, (p, msg) => setProgress(p, msg));
       const dataUrl = out.toDataURL('image/jpeg', 0.92);
       afterImg.onload = () => {
-        afterWrap.classList.add('show');
-        compareDivider.hidden = false;
-        afterBadge.hidden = false;
-        compareControls.hidden = false;
-        compareRange.value = 50;
-        updateCompare();
+        afterImg.hidden = false;
+        if (afterEmpty) afterEmpty.hidden = true;
+        fitStageToImage(currentImage || beforeImg);
       };
       afterImg.src = dataUrl;
       beforeImg.src = beforeUrl || currentImage.src;
