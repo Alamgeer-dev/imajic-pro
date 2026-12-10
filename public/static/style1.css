@@ -57,22 +57,21 @@ body {
     }
 /* ====================== ENHANCED NAVBAR & LOGO STYLING ====================== */
 
-/* ====================== PERFECT CENTERED NAVBAR + LOGO ====================== */
+/* ====================== NAVBAR + LOGO ====================== */
 .navbar {
-    padding: 0px;
+    padding: 10px 0;
     background: rgba(255, 255, 255, 0.08) !important;
     backdrop-filter: blur(15px);
     -webkit-backdrop-filter: blur(15px);
     border-bottom: 1px solid rgba(255, 255, 255, 0.1);
     box-shadow: 0 10px 30px rgba(0, 0, 0, 0.15);
     border-radius: 50px;
-    margin: 15px auto;           /* This centers the entire navbar horizontally */
-    width: 85%;
-    height: 60px;                 /* Adjust width as needed (80%-95% looks best) */
-    max-width: 1400px;           /* Optional: prevents it from being too wide on large screens */
-    overflow: hidden;
+    margin: 15px auto;
+    width: 92%;
+    max-width: 1400px;
+    min-height: 72px;
+    overflow: visible;
 }
-
 .navbar::before {
     content: '';
     position: absolute;
@@ -83,92 +82,81 @@ body {
         rgba(0, 0, 0, 0.05) 100%);
     z-index: -1;
     border-radius: 50px;
+    pointer-events: none;
 }
-
-/* Logo on the left */
+.navbar .container { min-height: 56px; }
 .navbar-brand {
     padding: 0;
     margin: 0;
-    display: flex;
+    display: inline-flex;
     align-items: center;
+    gap: 10px;
+    min-width: 0;
 }
-
+.navbar-brand .brand-logo,
 .navbar-brand img {
-    height: 100px;
-    padding-left: 10px;
+    height: 48px;
     width: auto;
+    display: block;
     object-fit: contain;
-    border-radius: 14px;
+    border-radius: 10px;
     filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.3));
-    transition: all 0.4s ease;
+    transition: transform 0.25s ease, filter 0.25s ease;
 }
-
+.navbar-brand:hover .brand-logo,
 .navbar-brand:hover img {
-    transform: scale(1.07);
-    filter: drop-shadow(0 8px 16px rgba(0, 0, 0, 0.4));
+    transform: scale(1.04);
+    filter: drop-shadow(0 8px 16px rgba(0, 0, 0, 0.35));
 }
-
-/* True Center Title */
-.navbar-center-content {
-    position: absolute;
-    left: 50%;
-    top: 50%;
-    transform: translate(-50%, -50%);
-    text-align: center;
-    z-index: 10;
-    pointer-events: none; /* So it doesn't block clicks */
-}
-
-.app-title {
+.brand-name {
     font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-    font-size: 1.8rem;
+    font-size: 1.45rem;
     font-weight: 800;
+    line-height: 1.1;
     background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
     -webkit-background-clip: text;
     -webkit-text-fill-color: transparent;
     background-clip: text;
-    margin: 0;
-    letter-spacing: -0.5px;
-    text-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+    letter-spacing: -0.3px;
+    white-space: nowrap;
 }
-
-/* Responsive */
-@media (max-width: 992px) {
-    .app-title { font-size: 1.8rem; }
-    .navbar-brand img { height: 75px; }
-    .navbar { width: 95%; }
-}
-
-@media (max-width: 576px) {
-    .app-title { font-size: 1.5rem; }
-    .navbar-brand img { height: 60px; }
-    .navbar { padding: 10px 0; margin: 10px auto; }
-}
-
-/* ====================== SSR CONTENT & SEO SECTIONS ====================== */
-.navbar { overflow: visible; }
-
 .navbar-toggler.menu-button {
     border-color: rgba(255, 255, 255, 0.35);
     z-index: 20;
 }
-
-.navbar-collapse {
-    position: absolute;
-    top: 100%;
-    left: 50%;
-    transform: translateX(-50%);
-    width: 85%;
-    max-width: 1400px;
-    padding: 12px 0;
-    background: rgba(22, 22, 38, 0.96);
-    border-radius: 0 0 20px 20px;
-    box-shadow: 0 12px 24px rgba(0, 0, 0, 0.25);
-    z-index: 1000;
+.navbar-collapse .nav-link {
+    color: #f8f9fa;
+    font-weight: 500;
+    padding: 0.5rem 0.75rem;
+    border-radius: 999px;
+}
+.navbar-collapse .nav-link:hover,
+.navbar-collapse .nav-link:focus {
+    color: #ffffff;
+    background: rgba(255,255,255,0.08);
 }
 
-.navbar-collapse .nav-link { color: #f8f9fa; }
-.navbar-collapse .nav-link:hover { color: #b9c2ff; }
+@media (max-width: 991.98px) {
+    .navbar { width: 95%; padding: 10px 12px; }
+    .navbar-collapse {
+        position: static;
+        transform: none;
+        width: 100%;
+        max-width: none;
+        margin-top: 12px;
+        padding: 10px 0;
+        background: rgba(22, 22, 38, 0.96);
+        border-radius: 16px;
+        box-shadow: 0 12px 24px rgba(0, 0, 0, 0.25);
+    }
+}
+@media (max-width: 576px) {
+    .navbar { width: 96%; border-radius: 24px; }
+    .navbar-brand .brand-logo, .navbar-brand img { height: 40px; }
+    .brand-name { font-size: 1.15rem; }
+}
+
+/* ====================== SSR CONTENT & SEO SECTIONS ====================== */
 
 .hero-card {
     background: linear-gradient(135deg, rgba(102, 126, 234, 0.92), rgba(118, 75, 162, 0.92));

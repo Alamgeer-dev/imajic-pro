@@ -55,29 +55,25 @@
 <body style="background-image: url({{ url_for('static', filename='background.png') }}); background-size: cover; background-attachment: fixed; min-height: 100vh;">
 
 <nav class="navbar navbar-expand-lg navbar-dark position-relative">
-    <div class="container position-relative d-flex justify-content-between align-items-center">
-        <a class="navbar-brand" href="{{ url_for('index') }}" aria-label="ImageMagic Pro home">
-            <img src="{{ url_for('static', filename='logo.png') }}" alt="ImageMagic Pro logo">
+    <div class="container d-flex justify-content-between align-items-center gap-3">
+        <a class="navbar-brand d-flex align-items-center text-decoration-none" href="{{ url_for('index') }}" aria-label="ImageMagic Pro home">
+            <img src="{{ url_for('static', filename='logo.png') }}" alt="ImageMagic Pro logo" class="brand-logo">
         </a>
-        <div class="navbar-center-content">
-            <h1 class="app-title">ImageMagic Pro</h1>
-        </div>
-        <button class="navbar-toggler menu-button" type="button" data-bs-toggle="collapse"
+        <button class="navbar-toggler menu-button ms-auto" type="button" data-bs-toggle="collapse"
                 data-bs-target="#mainNav" aria-controls="mainNav" aria-expanded="false"
                 aria-label="Toggle navigation">
             <span class="navbar-toggler-icon"></span>
         </button>
-    </div>
-    <div class="collapse navbar-collapse" id="mainNav">
-        <ul class="navbar-nav mx-auto text-center">
-            <li class="nav-item"><a class="nav-link" href="{{ url_for('index') }}">Home</a></li>
-            <li class="nav-item"><a class="nav-link" href="{{ url_for('enhance_studio') }}">2K/4K Enhance Studio</a></li>
-            <li class="nav-item"><a class="nav-link" href="{{ url_for('video_enhance_page') }}">Video Enhance</a></li>
-            <li class="nav-item"><a class="nav-link" href="{{ url_for('features') }}">All 18 Tools</a></li>
-            <li class="nav-item"><a class="nav-link" href="{{ url_for('index') }}#analysis">Image Analysis</a></li>
-            <li class="nav-item"><a class="nav-link" href="{{ url_for('index') }}#how-it-works">How it works</a></li>
-            <li class="nav-item"><a class="nav-link" href="{{ url_for('index') }}#faq">FAQ</a></li>
-        </ul>
+        <div class="collapse navbar-collapse justify-content-lg-end" id="mainNav">
+            <ul class="navbar-nav ms-lg-auto align-items-lg-center text-center gap-lg-1">
+                <li class="nav-item"><a class="nav-link" href="{{ url_for('index') }}">Home</a></li>
+                <li class="nav-item"><a class="nav-link" href="{{ url_for('enhance_studio') }}">2K/4K Enhance</a></li>
+                <li class="nav-item"><a class="nav-link" href="{{ url_for('video_enhance_page') }}">Video Enhance</a></li>
+                <li class="nav-item"><a class="nav-link" href="{{ url_for('features') }}">All Tools</a></li>
+                <li class="nav-item"><a class="nav-link" href="{{ url_for('index') }}#analysis">Image Analysis</a></li>
+                <li class="nav-item"><a class="nav-link" href="{{ url_for('index') }}#faq">FAQ</a></li>
+            </ul>
+        </div>
     </div>
 </nav>
 
