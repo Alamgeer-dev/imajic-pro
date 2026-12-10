@@ -6,7 +6,7 @@
   <div class="section-header">
     <p class="eyebrow">Real-ESRGAN only</p>
     <h2 class="hero-title">One-click AI Enhance</h2>
-    <p class="hero-subtitle">Image upload karo. Vercel Blob par uploaded Real-ESRGAN model (real_esrgan_x4plus_fp16.onnx) se auto enhance/upscale hogi. Koi API token nahi.</p>
+    <p class="hero-subtitle">Image upload karo. Vercel Blob par uploaded Real-ESRGAN model (nomos_span_x4_fp16.onnx) se auto enhance/upscale hogi. Koi API token nahi.</p>
   </div>
 
   <div class="row g-4">
@@ -21,7 +21,7 @@
             <button class="btn btn-primary btn-lg" id="enhanceBtn" type="button">Auto Enhance (Real-ESRGAN)</button>
           </div>
 
-          <div class="mt-3 small text-muted" id="modelStatus">Model: real_esrgan_x4plus_fp16.onnx</div>
+          <div class="mt-3 small text-muted" id="modelStatus">Model: nomos_span_x4_fp16.onnx</div>
           <div class="mt-1 small text-muted">Sirf yahi model use hoga. Pehli load me time lagega (cache baad me fast). Best: Chrome/Edge WebGPU.</div>
 
           <div class="mt-3" id="progressArea" hidden>
@@ -96,10 +96,10 @@
   let currentImage = null;
   let beforeUrl = null;
 
-  // Prefer configured Vercel Blob URL(s). Default model: real_esrgan_x4plus_fp16.onnx (only model).
+  // Prefer configured Vercel Blob URL(s). Default model: nomos_span_x4_fp16.onnx (only model).
   const ONNX_MODEL_URLS = [
     {% for u in onnx_model_urls %}{{ u|tojson }},{% endfor %}
-    '/static/models/real_esrgan_x4plus_fp16.onnx'
+    '/static/models/nomos_span_x4_fp16.onnx'
   ].filter(Boolean);
   const ORT_CDN = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/';
   let ortReady = null;
@@ -246,9 +246,9 @@
           onProgress(5, 'Loading model (' + (i + 1) + '/' + ONNX_MODEL_URLS.length + ')...');
           const {buf: modelBuf, usedUrl} = await fetchModelWithProgress([url], (p, msg) => onProgress(5 + Math.round(p * 0.55), msg));
           const sourceLabel = (usedUrl.includes('blob.vercel') ? 'Vercel Blob' : (usedUrl.startsWith('/') ? 'Local app' : 'Remote'));
-          document.getElementById('modelStatus').textContent = 'Model: real_esrgan_x4plus_fp16.onnx (' + sourceLabel + ')';
+          document.getElementById('modelStatus').textContent = 'Model: nomos_span_x4_fp16.onnx (' + sourceLabel + ')';
           onProgress(62, 'Initializing model...');
-          // real_esrgan_x4plus_fp16 may require WebGPU in browsers; try WebGPU then WASM.
+          // nomos_span_x4_fp16 may require WebGPU in browsers; try WebGPU then WASM.
           let sess = null;
           const providers = ('gpu' in navigator) ? ['webgpu', 'wasm'] : ['wasm'];
           let initErr = null;
@@ -261,7 +261,7 @@
               }
               sess = await ort.InferenceSession.create(modelBuf, sessionOpts);
               onnxProvider = ep;
-              document.getElementById('modelStatus').textContent = 'Model: real_esrgan_x4plus_fp16.onnx (' + sourceLabel + ', ' + ep.toUpperCase() + ')';
+              document.getElementById('modelStatus').textContent = 'Model: nomos_span_x4_fp16.onnx (' + sourceLabel + ', ' + ep.toUpperCase() + ')';
               break;
             } catch (e) { initErr = e; }
           }
@@ -276,7 +276,7 @@
       }
       const detail = errors.join(' | ');
       if (/invalid model|two nodes with same node name|protobuf parsing failed/i.test(detail)) {
-        throw new Error('Model ONNX Runtime Web me load nahi hua (invalid/unsupported graph). real_esrgan_x4plus_fp16.onnx ka web-compatible export chahiye (same-name duplicate nodes fix). Browser WebGPU me try karein; agar phir bhi fail ho to model ko ORT-web compatible ONNX (fp16/fp32) se replace karein. Details: ' + detail.slice(0, 500));
+        throw new Error('Model ONNX Runtime Web me load nahi hua (invalid/unsupported graph). nomos_span_x4_fp16.onnx ka web-compatible export chahiye (same-name duplicate nodes fix). Browser WebGPU me try karein; agar phir bhi fail ho to model ko ORT-web compatible ONNX (fp16/fp32) se replace karein. Details: ' + detail.slice(0, 500));
       }
       throw new Error('Model load/init failed. ' + detail.slice(0, 500));
     })();
