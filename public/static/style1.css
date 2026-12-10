@@ -59,7 +59,7 @@ body {
 
 /* ====================== NAVBAR + LOGO ====================== */
 .navbar {
-    padding: 10px 0;
+    padding: 4px 0;
     background: rgba(255, 255, 255, 0.08) !important;
     backdrop-filter: blur(15px);
     -webkit-backdrop-filter: blur(15px);
@@ -69,7 +69,7 @@ body {
     margin: 15px auto;
     width: min(1120px, calc(100% - 48px));
     max-width: 1120px;
-    min-height: 72px;
+    min-height: 56px;
     overflow: visible;
 }
 .navbar::before {
@@ -84,7 +84,7 @@ body {
     border-radius: 50px;
     pointer-events: none;
 }
-.navbar .container { min-height: 56px; }
+.navbar .container { min-height: 48px; }
 .navbar-brand {
     padding: 0;
     margin: 0;
@@ -95,13 +95,14 @@ body {
 }
 .navbar-brand .brand-logo,
 .navbar-brand img {
-    height: 60px;
+    height: 72px;
     width: auto;
     display: block;
     object-fit: contain;
     border-radius: 10px;
     filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.3));
     transition: transform 0.25s ease, filter 0.25s ease;
+    margin: -8px 0;
 }
 .navbar-brand:hover .brand-logo,
 .navbar-brand:hover img {
@@ -154,8 +155,9 @@ body {
     .navbar-collapse .nav-link { color: #f5f7ff; }
 }
 @media (max-width: 576px) {
-    .navbar { width: calc(100% - 20px); border-radius: 24px; }
-    .navbar-brand .brand-logo, .navbar-brand img { height: 40px; }
+    .navbar { width: calc(100% - 20px); border-radius: 24px; min-height: 50px; }
+    .navbar .container { min-height: 42px; }
+    .navbar-brand .brand-logo, .navbar-brand img { height: 52px; margin: -6px 0; }
     .brand-name { font-size: 1.15rem; }
 }
 
