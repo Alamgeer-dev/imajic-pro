@@ -102,7 +102,7 @@
 
                     <div id="resizeParams" class="parameter-group mb-3">
                         <label class="form-label">Width × Height</label>
-                        <div class="row">
+                        <div class="row g-4">
                             <div class="col-6"><input type="number" class="form-control" name="width" value="800" min="1" max="4096"></div>
                             <div class="col-6"><input type="number" class="form-control" name="height" value="600" min="1" max="4096"></div>
                         </div>
@@ -174,7 +174,7 @@
                 {% endif %}
 
                 {% if original_image %}
-                    <div class="row">
+                    <div class="row g-4">
                         <div class="col-md-6">
                             <h3 class="h6">Original image</h3>
                             <img src="{{ original_image }}" alt="Your uploaded original image"
@@ -219,13 +219,13 @@
 <section class="mt-5" id="analysis">
     <h2 class="section-title">Know your image before you edit</h2>
     <p>Two extra checks are built into the feature list: an editable/non-editable report and a heuristic AI-image check.</p>
-    <div class="row">
+    <div class="row g-4">
         {% for item in analysis_features %}
             <div class="col-md-6">
                 <article class="card feature-card h-100">
                     <div class="card-body">
                         <a class="feature-icon-link mb-3" href="{{ url_for('feature_detail', slug=item.slug) }}" aria-label="Open {{ item.name }}">
-                            <span class="feature-icon" aria-hidden="true"><i class="bi {{ item.icon|default('bi-magic') }}"></i></span>
+                            <span class="feature-icon" style="--icon-c1: {{ item.icon_color|default('#667eea') }}; --icon-c2: {{ item.icon_color2|default('#764ba2') }};" aria-hidden="true"><i class="bi {{ item.icon|default('bi-magic') }}"></i></span>
                         </a>
                         <div class="mb-2"><span class="badge feature-category-badge">{{ item.category }}</span></div>
                         <h3 class="feature-card-title h5">
@@ -245,7 +245,7 @@
 
 <section class="mt-5" id="how-it-works">
     <h2 class="section-title">How it works</h2>
-    <div class="row">
+    <div class="row g-4">
         <div class="col-md-3 step-card"><span class="step-number">01</span><h3 class="h6">Upload</h3><p>Select an image from your device.</p></div>
         <div class="col-md-3 step-card"><span class="step-number">02</span><h3 class="h6">Configure</h3><p>Pick a feature and set its controls.</p></div>
         <div class="col-md-3 step-card"><span class="step-number">03</span><h3 class="h6">Process</h3><p>Flask runs Pillow and NumPy on the server.</p></div>
@@ -255,14 +255,14 @@
 
 <section class="mt-5">
     <h2 class="section-title">All 16 features</h2>
-    <div class="row">
+    <div class="row g-4">
         {% for item in all_features %}
             <div class="col-md-4 col-lg-3">
                 <article class="card feature-card h-100">
                     <div class="card-body">
                         <div class="d-flex align-items-start justify-content-between gap-3 mb-3">
                             <a class="feature-icon-link" href="{{ url_for('feature_detail', slug=item.slug) }}" aria-label="Open {{ item.name }}">
-                                <span class="feature-icon" aria-hidden="true"><i class="bi {{ item.icon|default('bi-magic') }}"></i></span>
+                                <span class="feature-icon" style="--icon-c1: {{ item.icon_color|default('#667eea') }}; --icon-c2: {{ item.icon_color2|default('#764ba2') }};" aria-hidden="true"><i class="bi {{ item.icon|default('bi-magic') }}"></i></span>
                             </a>
                             <span class="badge feature-category-badge">{{ item.category }}</span>
                         </div>

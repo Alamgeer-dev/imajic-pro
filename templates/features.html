@@ -16,13 +16,13 @@
 {% for category in categories %}
 <section class="mt-4">
     <h3 class="section-title">{{ category }}</h3>
-    <div class="row">
+    <div class="row g-4">
         {% for item in features + analysis_features if item.category == category %}
             <div class="col-md-6 col-lg-4">
                 <article class="card feature-card h-100">
                     <div class="card-body">
                         <a class="feature-icon-link mb-3" href="{{ url_for('feature_detail', slug=item.slug) }}" aria-label="Open {{ item.name }}">
-                            <span class="feature-icon" aria-hidden="true"><i class="bi {{ item.icon|default('bi-magic') }}"></i></span>
+                            <span class="feature-icon" style="--icon-c1: {{ item.icon_color|default('#667eea') }}; --icon-c2: {{ item.icon_color2|default('#764ba2') }};" aria-hidden="true"><i class="bi {{ item.icon|default('bi-magic') }}"></i></span>
                         </a>
                         <div class="mb-2"><span class="badge feature-category-badge">{{ item.category }}</span></div>
                         <h4 class="feature-card-title h5">

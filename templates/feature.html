@@ -36,7 +36,7 @@
 <article class="card feature-detail">
     <div class="card-body">
         <div class="d-flex align-items-center gap-3 mb-2">
-            <span class="feature-icon feature-icon-lg" aria-hidden="true"><i class="bi {{ feature.icon|default('bi-magic') }}"></i></span>
+            <span class="feature-icon feature-icon-lg" style="--icon-c1: {{ feature.icon_color|default('#667eea') }}; --icon-c2: {{ feature.icon_color2|default('#764ba2') }};" aria-hidden="true"><i class="bi {{ feature.icon|default('bi-magic') }}"></i></span>
             <span class="badge bg-primary">{{ feature.category }}</span>
         </div>
         <h2 class="mt-2">{{ feature.name }}</h2>
