@@ -926,4 +926,7 @@ def analyze_image(slug, img, filename, raw_bytes=None):
         return analyze_editability(img, filename, raw_bytes)
     if slug == "detect_ai":
         return detect_ai_indicators(img, filename, raw_bytes)
+    if slug == "social_policy_check":
+        from social_policy import analyze_social_policy
+        return analyze_social_policy(img, filename, raw_bytes)
     raise ValueError(f"Unknown analysis feature: {slug}")

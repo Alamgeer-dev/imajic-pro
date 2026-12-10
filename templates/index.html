@@ -326,7 +326,7 @@ document.addEventListener('DOMContentLoaded', function () {
     const live = document.getElementById('analysisLive');
     const ssrCard = document.getElementById('analysisSsr');
     const endpoint = {{ url_for('api_analyze')|tojson }};
-    const ANALYSIS = new Set(['check_editable', 'detect_ai']);
+    const ANALYSIS = new Set(['check_editable', 'detect_ai', 'social_policy_check']);
     let controller = null;
     let objectUrl = null;
     let requestId = 0;
@@ -368,7 +368,7 @@ document.addEventListener('DOMContentLoaded', function () {
         if (ssrCard) ssrCard.hidden = false;
     }
 
-    function showLoading(file) {
+        function showLoading(file) {
         if (ssrCard) ssrCard.hidden = true;
         live.hidden = false;
         live.replaceChildren();
@@ -376,10 +376,14 @@ document.addEventListener('DOMContentLoaded', function () {
         card.appendChild(el('p', 'analysis-eyebrow', featureName()));
         const row = el('div', 'analysis-loading-row');
         row.appendChild(el('span', 'spinner-border spinner-border-sm'));
-        row.appendChild(el('span', null, 'Reading the file on the server…'));
+        const isPolicy = feature.value === 'social_policy_check';
+        row.appendChild(el('span', null, isPolicy ? 'Checking image with AI policy reviewer...' : 'Reading the file on the server...'));
         card.appendChild(row);
         card.appendChild(el('p', 'analysis-loading-meta',
-            file.name + (file.size ? ' · ' + formatBytes(file.size) : '')));
+            file.name + (file.size ? ' - ' + formatBytes(file.size) : '')));
+        if (isPolicy) {
+            card.appendChild(el('p', 'small text-muted mb-0 mt-2', 'This may take a few seconds. Result is a best-effort pre-check, not a platform guarantee.'));
+        }
         live.appendChild(card);
     }
 
@@ -410,11 +414,13 @@ document.addEventListener('DOMContentLoaded', function () {
         card.appendChild(el('h4', 'analysis-subhead', 'Evidence'));
         const list = el('ul', 'signal-list');
         signals.forEach(function (signal) {
-            const item = el('li', 'signal signal-' + (signal.direction || 'neutral'));
+            const tone = signal.tone || (signal.direction === 'bad' ? 'bad' : signal.direction === 'good' ? 'good' : 'neutral');
+            const klass = tone === 'good' ? 'signal-good' : tone === 'bad' ? 'signal-bad' : (tone === 'warn' ? 'signal-warn' : 'signal-neutral');
+            const item = el('li', 'signal ' + klass);
             item.appendChild(el('span', 'signal-dot'));
             const body = el('div');
-            body.appendChild(el('strong', null, signal.label));
-            body.appendChild(el('p', null, signal.detail));
+            body.appendChild(el('strong', null, signal.label || signal.name || 'Signal'));
+            body.appendChild(el('p', null, signal.detail || ''));
             item.appendChild(body);
             list.appendChild(item);
         });
@@ -484,10 +490,29 @@ document.addEventListener('DOMContentLoaded', function () {
             details.appendChild(el('summary', null, 'What the check read'));
             const list = el('ul');
             report.details.forEach(function (detail) {
-                list.appendChild(el('li', null, detail));
+                if (detail && typeof detail === 'object') {
+                    const label = detail.label || detail.name || 'Detail';
+                    const value = detail.value || detail.detail || '';
+                    list.appendChild(el('li', null, label + ': ' + value));
+                } else {
+                    list.appendChild(el('li', null, String(detail)));
+                }
             });
             details.appendChild(list);
             card.appendChild(details);
+        }
+
+        if (Array.isArray(report.safe_edit_suggestions) && report.safe_edit_suggestions.length) {
+            const box = el('div', 'alert alert-warning mt-3 mb-2');
+            box.appendChild(el('strong', null, 'Safe fix suggestions: '));
+            box.appendChild(document.createTextNode(report.safe_edit_suggestions.join(' ')));
+            card.appendChild(box);
+        }
+        if (Array.isArray(report.not_fixable_by_editing) && report.not_fixable_by_editing.length) {
+            const box = el('div', 'alert alert-danger mt-2 mb-2');
+            box.appendChild(el('strong', null, 'Do not post / not fixable by simple edits: '));
+            box.appendChild(document.createTextNode(report.not_fixable_by_editing.join(' ')));
+            card.appendChild(box);
         }
 
         if (report.disclaimer) {

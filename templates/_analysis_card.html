@@ -41,10 +41,11 @@
     <h4 class="analysis-subhead">Evidence</h4>
     <ul class="signal-list">
         {% for signal in report.signals %}
-        <li class="signal signal-{{ signal.direction }}">
+        {% set tone = signal.tone or ('good' if signal.direction == 'good' else ('bad' if signal.direction == 'bad' else ('warn' if signal.direction == 'warn' else 'neutral'))) %}
+        <li class="signal signal-{{ tone }}">
             <span class="signal-dot" aria-hidden="true"></span>
             <div>
-                <strong>{{ signal.label }}</strong>
+                <strong>{{ signal.label or signal.name }}</strong>
                 <p>{{ signal.detail }}</p>
             </div>
         </li>
@@ -60,9 +61,22 @@
     <details class="analysis-details">
         <summary>What the check read</summary>
         <ul>
-            {% for detail in report.details %}<li>{{ detail }}</li>{% endfor %}
+            {% for detail in report.details %}
+                {% if detail is mapping %}
+                    <li><strong>{{ detail.label or detail.name }}:</strong> {{ detail.value or detail.detail }}</li>
+                {% else %}
+                    <li>{{ detail }}</li>
+                {% endif %}
+            {% endfor %}
         </ul>
     </details>
+    {% endif %}
+
+    {% if report.safe_edit_suggestions %}
+        <div class="alert alert-warning mt-3 mb-2"><strong>Safe fix suggestions:</strong> {{ report.safe_edit_suggestions|join(' ') }}</div>
+    {% endif %}
+    {% if report.not_fixable_by_editing %}
+        <div class="alert alert-danger mt-2 mb-2"><strong>Do not post / not fixable by simple edits:</strong> {{ report.not_fixable_by_editing|join(' ') }}</div>
     {% endif %}
 
     {% if report.disclaimer %}

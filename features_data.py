@@ -313,6 +313,31 @@ FEATURES = [
 
 ANALYSIS_FEATURES = [
     {
+        "slug": "social_policy_check",
+        "icon": "bi-shield-check",
+        "icon_color": "#16a34a",
+        "icon_color2": "#0f766e",
+        "name": "Social Media Policy Check (AI)",
+        "category": "Image analysis",
+        "short": "Check image against latest Facebook, WhatsApp and TikTok policy risks using AI, then get safe-fix suggestions.",
+        "description": (
+            "This tool sends your uploaded image to a configured AI vision model (such as ChatGPT/OpenAI) "
+            "for a policy-risk pre-check focused on Facebook, WhatsApp and TikTok. It returns a per-platform "
+            "risk report (Low/Medium/High), possible violation categories, reasons, and recommended fixes. "
+            "When safe, you can apply basic cleanup edits (crop/blur/resize/re-encode) before uploading. "
+            "Important: this is a best-effort pre-check, not a guarantee of approval. Platforms make final decisions "
+            "and policies change; never use it to bypass rules for disallowed content."
+        ),
+        "uses": ["Before posting", "Brand/social teams", "Marketplace listings", "Ad creatives"],
+        "how": [
+            "Upload an image.",
+            "Choose Social Media Policy Check (AI).",
+            "Review per-platform risk report and reasons.",
+            "Apply suggested safe edits if needed, then re-check.",
+        ],
+        "params": "Requires OPENAI_API_KEY on server for AI policy check.",
+    },
+    {
         "slug": "check_editable",
         "icon": "bi-file-earmark-check",
         "icon_color": "#22c55e",
