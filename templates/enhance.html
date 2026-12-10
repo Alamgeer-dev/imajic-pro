@@ -4,9 +4,9 @@
 {% block content %}
 <section class="section">
   <div class="section-header">
-    <p class="eyebrow">Real-ESRGAN only</p>
+    <p class="eyebrow">AI Enhance + Auto Retouch</p>
     <h2 class="hero-title">One-click AI Enhance</h2>
-    <p class="hero-subtitle">Image upload karo. Vercel Blob par uploaded Real-ESRGAN model (nomos_span_x4_fp16.onnx) se auto enhance/upscale hogi. Koi API token nahi.</p>
+    <p class="hero-subtitle">Image upload karo. Vercel Blob par uploaded 2 models mil kar kaam karenge: <strong>nomos_span_x4_fp16.onnx</strong> (upscale/enhance) + <strong>retouch_lut_fivek.onnx</strong> (auto retouch/color). Sirf 1 click. Koi API token nahi.</p>
   </div>
 
   <div class="row g-4">
@@ -15,14 +15,14 @@
         <div class="card-body">
           <label class="form-label" for="enhanceImage">Upload image</label>
           <input class="form-control" type="file" id="enhanceImage" accept="image/png,image/jpeg,image/webp,image/*">
-          <div class="form-text">Sirf Real-ESRGAN model. Koi extra options nahi. (No API token)</div>
+          <div class="form-text">Dono models auto use honge (enhance + retouch). Koi extra options nahi. (No API token)</div>
 
           <div class="d-grid gap-2 mt-4">
-            <button class="btn btn-primary btn-lg" id="enhanceBtn" type="button">Auto Enhance (Real-ESRGAN)</button>
+            <button class="btn btn-primary btn-lg" id="enhanceBtn" type="button">Auto Enhance + Retouch</button>
           </div>
 
-          <div class="mt-3 small text-muted" id="modelStatus">Model: nomos_span_x4_fp16.onnx</div>
-          <div class="mt-1 small text-muted">Sirf yahi model use hoga. Pehli load me time lagega (cache baad me fast). Best: Chrome/Edge WebGPU.</div>
+          <div class="mt-3 small text-muted" id="modelStatus">Models: nomos_span_x4_fp16.onnx + retouch_lut_fivek.onnx</div>
+          <div class="mt-1 small text-muted" id="modelStatusDetail">Pehli load me time lagega (cache baad me fast). Best: Chrome/Edge WebGPU.</div>
 
           <div class="mt-3" id="progressArea" hidden>
             <div class="d-flex justify-content-between small mb-1">
@@ -96,16 +96,23 @@
   let currentImage = null;
   let beforeUrl = null;
 
-  // Prefer configured Vercel Blob URL(s). Default model: nomos_span_x4_fp16.onnx (only model).
-  const ONNX_MODEL_URLS = [
-    {% for u in onnx_model_urls %}{{ u|tojson }},{% endfor %}
+  // Prefer configured Vercel Blob URL(s). Two models: upscale + retouch.
+  const UPSCALE_MODEL_URLS = [
+    {% for u in upscale_model_urls %}{{ u|tojson }},{% endfor %}
     '/static/models/nomos_span_x4_fp16.onnx'
+  ].filter(Boolean);
+  const RETOUCH_MODEL_URLS = [
+    {% for u in retouch_model_urls %}{{ u|tojson }},{% endfor %}
+    '/static/models/retouch_lut_fivek.onnx'
   ].filter(Boolean);
   const ORT_CDN = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/';
   let ortReady = null;
-  let onnxSession = null;
-  let onnxSessionPromise = null;
-  let onnxProvider = 'wasm';
+  let upscaleSession = null;
+  let upscaleSessionPromise = null;
+  let upscaleProvider = 'wasm';
+  let retouchSession = null;
+  let retouchSessionPromise = null;
+  let retouchProvider = 'wasm';
 
   function setProgress(percent, text) {
     progressArea.hidden = false;
@@ -177,21 +184,22 @@
     return ort;
   }
 
-  async function fetchModelWithProgress(urls, onProgress) {
-    const cacheName = 'imajic-onnx-v2';
-    const urlList = Array.isArray(urls) ? urls : [urls];
+  async function fetchModelWithProgress(urls, onProgress, label) {
+    const cacheName = 'imajic-onnx-v3';
+    const urlList = (Array.isArray(urls) ? urls : [urls]).filter(Boolean);
+    label = label || 'model';
     // Prefer highest-priority URL (Vercel Blob) even if a lower-priority fallback is cached.
     if (window.caches) {
       try {
         const cache = await caches.open(cacheName);
         const firstCached = await cache.match(urlList[0]);
-        if (firstCached) { onProgress(100, 'Model loaded from browser cache'); return { buf: await firstCached.arrayBuffer(), usedUrl: urlList[0] }; }
+        if (firstCached) { onProgress(100, label + ' loaded from browser cache'); return { buf: await firstCached.arrayBuffer(), usedUrl: urlList[0] }; }
       } catch (e) {}
     }
     let res = null, usedUrl = urlList[0], lastErr = null;
     for (const url of urlList) {
       try {
-        onProgress(1, 'Loading Real-ESRGAN model...');
+        onProgress(1, 'Loading ' + label + '...');
         const r = await fetch(url, { mode: 'cors' });
         if (!r.ok) throw new Error('HTTP ' + r.status);
         res = r; usedUrl = url; break;
@@ -203,11 +211,11 @@
         try {
           const cache = await caches.open(cacheName);
           const cached = await cache.match(url);
-          if (cached) { onProgress(100, 'Model loaded from browser cache (fallback)'); return { buf: await cached.arrayBuffer(), usedUrl: url }; }
+          if (cached) { onProgress(100, label + ' loaded from browser cache (fallback)'); return { buf: await cached.arrayBuffer(), usedUrl: url }; }
         } catch (e) {}
       }
     }
-    if (!res) throw new Error('Model load failed. Vercel Blob URL check karo (REAL_ESRGAN_ONNX_URL). ' + (lastErr ? lastErr.message : ''));
+    if (!res) throw new Error(label + ' load failed. Vercel Blob public URL/env check karo. ' + (lastErr ? lastErr.message : ''));
     const total = Number(res.headers.get('content-length') || 0);
     const reader = res.body.getReader();
     const chunks = [];
@@ -217,8 +225,8 @@
       if (done) break;
       chunks.push(value);
       received += value.byteLength;
-      if (total) onProgress(Math.round(received / total * 100), `Downloading Real-ESRGAN model... ${(received/1048576).toFixed(1)}/${(total/1048576).toFixed(0)} MB`);
-      else onProgress(Math.min(95, Math.round(received / 1048576)), `Downloading Real-ESRGAN model... ${(received/1048576).toFixed(1)} MB`);
+      if (total) onProgress(Math.round(received / total * 100), `Downloading ${label}... ${(received/1048576).toFixed(1)}/${(total/1048576).toFixed(0)} MB`);
+      else onProgress(Math.min(95, Math.round(received / 1048576)), `Downloading ${label}... ${(received/1048576).toFixed(1)} MB`);
     }
     const buf = new Uint8Array(received);
     let offset = 0;
@@ -232,56 +240,73 @@
     return { buf: buf.buffer, usedUrl };
   }
 
-  async function ensureOnnxSession(onProgress) {
-    if (onnxSession) return onnxSession;
-    if (onnxSessionPromise) return onnxSessionPromise;
-    onnxSessionPromise = (async () => {
-      onProgress(2, 'Loading ONNX Runtime...');
-      const ort = await ensureOrt();
+  function sourceLabelForUrl(url) {
+    return (url && url.includes('blob.vercel')) ? 'Vercel Blob' : ((url && url.startsWith('/')) ? 'Local app' : 'Remote');
+  }
+
+  function setModelStatus(text) {
+    const el = document.getElementById('modelStatus');
+    if (el) el.textContent = text;
+  }
+
+  async function createOrtSession(modelBuf, preferWebGpu) {
+    const ort = await ensureOrt();
+    const providers = (preferWebGpu && ('gpu' in navigator)) ? ['webgpu', 'wasm'] : ['wasm'];
+    let lastErr = null;
+    for (const ep of providers) {
+      try {
+        const sessionOpts = { executionProviders: [ep], graphOptimizationLevel: 'all' };
+        if (ep === 'wasm') sessionOpts.executionProviders = [{ name: 'wasm' }];
+        const sess = await ort.InferenceSession.create(modelBuf, sessionOpts);
+        return { sess, provider: ep };
+      } catch (e) { lastErr = e; }
+    }
+    throw lastErr || new Error('Could not initialize ONNX session');
+  }
+
+  async function ensureModelSession(kind, urls, label, preferWebGpu, onProgress, progressBase, progressSpan) {
+    const stateKey = kind === 'upscale' ? 'upscaleSession' : 'retouchSession';
+    const promiseKey = kind === 'upscale' ? 'upscaleSessionPromise' : 'retouchSessionPromise';
+    if (kind === 'upscale' && upscaleSession) return upscaleSession;
+    if (kind === 'retouch' && retouchSession) return retouchSession;
+    const existing = (kind === 'upscale') ? upscaleSessionPromise : retouchSessionPromise;
+    if (existing) return existing;
+
+    const p = (async () => {
+      onProgress(progressBase, 'Loading ' + label + '...');
       const errors = [];
-      // Only configured model(s). No extra fallback models.
-      for (let i = 0; i < ONNX_MODEL_URLS.length; i++) {
-        const url = ONNX_MODEL_URLS[i];
+      for (let i = 0; i < urls.length; i++) {
+        const url = urls[i];
         try {
-          onProgress(5, 'Loading model (' + (i + 1) + '/' + ONNX_MODEL_URLS.length + ')...');
-          const {buf: modelBuf, usedUrl} = await fetchModelWithProgress([url], (p, msg) => onProgress(5 + Math.round(p * 0.55), msg));
-          const sourceLabel = (usedUrl.includes('blob.vercel') ? 'Vercel Blob' : (usedUrl.startsWith('/') ? 'Local app' : 'Remote'));
-          document.getElementById('modelStatus').textContent = 'Model: nomos_span_x4_fp16.onnx (' + sourceLabel + ')';
-          onProgress(62, 'Initializing model...');
-          // nomos_span_x4_fp16 may require WebGPU in browsers; try WebGPU then WASM.
-          let sess = null;
-          const providers = ('gpu' in navigator) ? ['webgpu', 'wasm'] : ['wasm'];
-          let initErr = null;
-          for (const ep of providers) {
-            try {
-              const sessionOpts = { executionProviders: [ep], graphOptimizationLevel: 'all' };
-              // Some ORT-web builds need explicit wasm options; harmless otherwise.
-              if (ep === 'wasm') {
-                sessionOpts.executionProviders = [{ name: 'wasm' }];
-              }
-              sess = await ort.InferenceSession.create(modelBuf, sessionOpts);
-              onnxProvider = ep;
-              document.getElementById('modelStatus').textContent = 'Model: nomos_span_x4_fp16.onnx (' + sourceLabel + ', ' + ep.toUpperCase() + ')';
-              break;
-            } catch (e) { initErr = e; }
-          }
-          if (!sess) throw initErr || new Error('Could not initialize ONNX session');
-          onnxSession = sess;
+          const {buf: modelBuf, usedUrl} = await fetchModelWithProgress([url], (pmsg, msg) => {
+            onProgress(progressBase + Math.round((pmsg / 100) * (progressSpan * 0.75)), msg);
+          }, label);
+          onProgress(progressBase + Math.round(progressSpan * 0.8), 'Initializing ' + label + '...');
+          const {sess, provider} = await createOrtSession(modelBuf, preferWebGpu);
+          const meta = { sess, provider, usedUrl, sourceLabel: sourceLabelForUrl(usedUrl) };
+          if (kind === 'upscale') { upscaleSession = sess; upscaleProvider = provider; window.__upscaleMeta = meta; }
+          else { retouchSession = sess; retouchProvider = provider; window.__retouchMeta = meta; }
+          onProgress(progressBase + progressSpan, label + ' ready (' + provider.toUpperCase() + ')');
           return sess;
         } catch (e) {
           const msg = (e && e.message ? e.message : String(e)).slice(0, 300);
-          errors.push((url || 'model') + ' :: ' + msg);
-          console.warn('Model failed:', url, e);
+          errors.push((url || label) + ' :: ' + msg);
+          console.warn(label + ' failed:', url, e);
         }
       }
       const detail = errors.join(' | ');
       if (/invalid model|two nodes with same node name|protobuf parsing failed/i.test(detail)) {
-        throw new Error('Model ONNX Runtime Web me load nahi hua (invalid/unsupported graph). nomos_span_x4_fp16.onnx ka web-compatible export chahiye (same-name duplicate nodes fix). Browser WebGPU me try karein; agar phir bhi fail ho to model ko ORT-web compatible ONNX (fp16/fp32) se replace karein. Details: ' + detail.slice(0, 500));
+        throw new Error(label + ' ONNX Runtime Web me load nahi hua (invalid/unsupported graph). Web-compatible ONNX export chahiye. Browser WebGPU me try karein. Details: ' + detail.slice(0, 500));
       }
-      throw new Error('Model load/init failed. ' + detail.slice(0, 500));
+      throw new Error(label + ' load/init failed. Vercel Blob public URL/env check karo. ' + detail.slice(0, 500));
     })();
-    try { return await onnxSessionPromise; }
-    finally { if (!onnxSession) onnxSessionPromise = null; }
+
+    if (kind === 'upscale') upscaleSessionPromise = p; else retouchSessionPromise = p;
+    try { return await p; }
+    finally {
+      if (kind === 'upscale' && !upscaleSession) upscaleSessionPromise = null;
+      if (kind === 'retouch' && !retouchSession) retouchSessionPromise = null;
+    }
   }
 
   function tensorFromCanvas(canvas) {
@@ -317,7 +342,7 @@
     const inputName = sess.inputNames[0];
     const outputName = sess.outputNames[0];
     const scale = 4;
-    const tile = (onnxProvider === 'webgpu') ? 192 : 128; // bigger tiles = fewer passes (faster) when GPU available
+    const tile = (upscaleProvider === 'webgpu') ? 192 : 128; // bigger tiles = fewer passes (faster) when GPU available
     const pad = 10;
     const sw = srcCanvas.width, sh = srcCanvas.height;
     const out = document.createElement('canvas');
@@ -363,11 +388,11 @@
     return out;
   }
 
-  async function runRealEsrganOnnx(sourceImg, onProgress) {
-    const sess = await ensureOnnxSession(onProgress);
+  async function runUpscaleOnnx(sourceImg, onProgress) {
+    const sess = await ensureModelSession('upscale', UPSCALE_MODEL_URLS, 'nomos_span_x4_fp16.onnx', true, onProgress, 2, 38);
     // Adaptive input cap for speed on large images (still x4 upscale). No API token.
     const maxSide = Math.max(sourceImg.naturalWidth || sourceImg.width, sourceImg.naturalHeight || sourceImg.height);
-    const maxInput = (onnxProvider === 'webgpu')
+    const maxInput = (upscaleProvider === 'webgpu')
       ? (maxSide >= 1600 ? 768 : (maxSide >= 1000 ? 1024 : 1280))
       : (maxSide >= 1600 ? 384 : (maxSide >= 1000 ? 512 : 768));
     let sw = sourceImg.naturalWidth || sourceImg.width;
@@ -382,10 +407,80 @@
     sctx.imageSmoothingEnabled = true; sctx.imageSmoothingQuality = 'high';
     sctx.drawImage(sourceImg, 0, 0, sw, sh);
 
-    onProgress(62, `Running Real-ESRGAN x4 on ${sw}x${sh} (${onnxProvider.toUpperCase()})...`);
-    const up = await runOnnxUpscaleTile(sess, src, onProgress);
-    onProgress(100, 'Real-ESRGAN complete');
+    onProgress(42, `Enhancing ${sw}x${sh} (${upscaleProvider.toUpperCase()})...`);
+    const up = await runOnnxUpscaleTile(sess, src, (p, msg) => {
+      // remap 62..97 from tile runner to 42..88
+      const mapped = 42 + Math.round(((p - 62) / 35) * 46);
+      onProgress(clampNum(mapped, 42, 88), msg.replace('Real-ESRGAN enhancing', 'Enhancing'));
+    });
     return up;
+  }
+
+  async function runRetouchOnnx(canvasOrImg, onProgress) {
+    const sess = await ensureModelSession('retouch', RETOUCH_MODEL_URLS, 'retouch_lut_fivek.onnx', false, onProgress, 88, 6);
+    const ort = await ensureOrt();
+    const inputName = sess.inputNames[0];
+    const outputName = sess.outputNames[0];
+
+    // Keep retouch pass reasonably fast on very large upscaled outputs.
+    let sw = canvasOrImg.naturalWidth || canvasOrImg.width;
+    let sh = canvasOrImg.naturalHeight || canvasOrImg.height;
+    const maxRetouchSide = (retouchProvider === 'webgpu') ? 2560 : 2048;
+    const scale = Math.min(1, maxRetouchSide / Math.max(sw, sh));
+    const rw = Math.max(1, Math.round(sw * scale));
+    const rh = Math.max(1, Math.round(sh * scale));
+
+    const src = document.createElement('canvas');
+    src.width = rw; src.height = rh;
+    const sctx = src.getContext('2d');
+    sctx.imageSmoothingEnabled = true; sctx.imageSmoothingQuality = 'high';
+    sctx.drawImage(canvasOrImg, 0, 0, rw, rh);
+
+    onProgress(95, `Auto retouching ${rw}x${rh} (${retouchProvider.toUpperCase()})...`);
+    const {data, w, h} = tensorFromCanvas(src);
+    // Some retouch exports expect 0..255, others 0..1. Detect from a dry-run style heuristic:
+    // run as 0..1 first (our tensor), clamp/inspect. If result looks too bright (>2) treat as already 0..1 else ok.
+    const feeds = {};
+    feeds[inputName] = new ort.Tensor('float32', data, [1,3,h,w]);
+    let result = await sess.run(feeds);
+    let outTensor = result[outputName];
+    let outData = outTensor.data;
+    // Heuristic: if output range looks like 0..255, normalize down.
+    let maxv = 0;
+    for (let i = 0; i < outData.length; i += Math.max(1, Math.floor(outData.length/5000))) { if (outData[i] > maxv) maxv = outData[i]; }
+    let finalData = outData;
+    if (maxv > 1.5) {
+      // normalize 0..255 -> 0..1
+      const norm = new Float32Array(outData.length);
+      for (let i=0;i<outData.length;i++) norm[i] = outData[i] / 255;
+      finalData = norm;
+    } else {
+      // ensure a copy (some backends reuse buffers)
+      finalData = new Float32Array(outData);
+    }
+    const out = canvasFromTensor(finalData, outTensor.dims[3], outTensor.dims[2]);
+    try { if (feeds[inputName].dispose) feeds[inputName].dispose(); } catch(e) {}
+    for (const k of Object.keys(result)) { try { if (result[k].dispose) result[k].dispose(); } catch(e){} }
+
+    // If we downscaled for retouch, upscale back to enhanced size to preserve detail.
+    if (rw !== sw || rh !== sh) {
+      const full = document.createElement('canvas');
+      full.width = sw; full.height = sh;
+      const fctx = full.getContext('2d');
+      fctx.imageSmoothingEnabled = true; fctx.imageSmoothingQuality = 'high';
+      fctx.drawImage(out, 0, 0, sw, sh);
+      return full;
+    }
+    return out;
+  }
+
+  function updateModelStatusSummary() {
+    const up = window.__upscaleMeta;
+    const rt = window.__retouchMeta;
+    const parts = [];
+    if (up) parts.push(`Enhance: nomos_span_x4_fp16.onnx (${up.sourceLabel}, ${up.provider.toUpperCase()})`);
+    if (rt) parts.push(`Retouch: retouch_lut_fivek.onnx (${rt.sourceLabel}, ${rt.provider.toUpperCase()})`);
+    if (parts.length) setModelStatus(parts.join(' | '));
   }
 
   async function enhanceNow() {
@@ -394,9 +489,14 @@
     resultInfo.hidden = true;
     enhanceBtn.disabled = true;
     statusBadge.textContent = 'Enhancing...';
-    setProgress(1, 'Starting Real-ESRGAN...');
+    setProgress(1, 'Starting auto enhance + retouch...');
     try {
-      const out = await runRealEsrganOnnx(currentImage, (p, msg) => setProgress(p, msg));
+      await ensureOrt();
+      const up = await runUpscaleOnnx(currentImage, (p, msg) => { setProgress(p, msg); updateModelStatusSummary(); });
+      updateModelStatusSummary();
+      const out = await runRetouchOnnx(up, (p, msg) => { setProgress(p, msg); updateModelStatusSummary(); });
+      updateModelStatusSummary();
+
       const dataUrl = out.toDataURL('image/jpeg', 0.92);
       afterImg.onload = () => {
         afterImg.hidden = false;
@@ -407,10 +507,10 @@
       beforeImg.src = beforeUrl || currentImage.src;
       if (currentImage) fitStageToImage(currentImage);
       resultInfo.className = 'alert alert-success mt-3 mb-0';
-      resultInfo.innerHTML = `<strong>Done.</strong> Real-ESRGAN (x4) enhanced output: ${out.width} x ${out.height}px. <span class="text-muted">Before/After slider use karo. (No API token)</span>`;
+      resultInfo.innerHTML = `<strong>Done.</strong> Auto enhanced + retouched output: ${out.width} x ${out.height}px. <span class="text-muted">Before/After use karo. (2 ONNX models, no API token)</span>`;
       resultInfo.hidden = false;
       downloadLink.href = dataUrl;
-      downloadLink.download = 'imajic-realesrgan-enhanced.jpg';
+      downloadLink.download = 'imajic-enhanced-retouched.jpg';
       downloadLink.classList.remove('disabled');
       downloadLink.removeAttribute('aria-disabled');
       statusBadge.textContent = 'Enhanced';
@@ -419,7 +519,7 @@
     } catch (err) {
       console.error(err);
       const msg = (err && err.message) ? err.message : 'Enhancement failed.';
-      const tip = (/REAL_ESRGAN_ONNX_URL/.test(msg) || /Blob public/.test(msg)) ? '' : ' (Tip: REAL_ESRGAN_ONNX_URL Vercel env me public Blob URL set ho, aur latest code deploy ho.)';
+      const tip = (/load failed|Vercel Blob/i.test(msg)) ? ' (Tip: Vercel env me UPSCALE_ONNX_URL / RETOUCH_ONNX_URL public Blob URLs set hon aur latest code deploy ho.)' : '';
       showError(msg + tip);
       statusBadge.textContent = 'Error';
       progressArea.hidden = true;

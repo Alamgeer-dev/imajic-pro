@@ -61,9 +61,15 @@ SERVERLESS = bool(os.environ.get("VERCEL") or os.environ.get("SERVERLESS"))
 SITE_URL = os.environ.get("SITE_URL", "").rstrip("/")
 GOOGLE_VERIFICATION = os.environ.get("GOOGLE_SITE_VERIFICATION", "")
 GOOGLE_ANALYTICS_ID = os.environ.get("GOOGLE_ANALYTICS_ID", "")
-# Vercel Blob (or any public URL) for the browser ONNX model.
-REAL_ESRGAN_ONNX_URL = os.environ.get("REAL_ESRGAN_ONNX_URL", "").strip()
-REAL_ESRGAN_ONNX_URLS = [u.strip() for u in os.environ.get("REAL_ESRGAN_ONNX_URLS", "").split(",") if u.strip()]
+# Vercel Blob (or any public URL) for browser ONNX models.
+# Upscale/enhance model (default: nomos_span_x4_fp16.onnx)
+REAL_ESRGAN_ONNX_URL = os.environ.get("REAL_ESRGAN_ONNX_URL", "").strip()  # legacy
+REAL_ESRGAN_ONNX_URLS = [u.strip() for u in os.environ.get("REAL_ESRGAN_ONNX_URLS", "").split(",") if u.strip()]  # legacy
+UPSCALE_ONNX_URL = os.environ.get("UPSCALE_ONNX_URL", "").strip() or REAL_ESRGAN_ONNX_URL
+UPSCALE_ONNX_URLS = [u.strip() for u in os.environ.get("UPSCALE_ONNX_URLS", "").split(",") if u.strip()] or REAL_ESRGAN_ONNX_URLS
+# Retouch/color-LUT model (default: retouch_lut_fivek.onnx) - applied after upscale automatically
+RETOUCH_ONNX_URL = os.environ.get("RETOUCH_ONNX_URL", "").strip()
+RETOUCH_ONNX_URLS = [u.strip() for u in os.environ.get("RETOUCH_ONNX_URLS", "").split(",") if u.strip()]
 MAX_UPLOAD_BYTES = int(os.environ.get(
     "MAX_UPLOAD_BYTES", 4_200_000 if SERVERLESS else 12 * 1024 * 1024
 ))
@@ -459,17 +465,27 @@ def index():
     return render_template("index.html", **context)
 
 
-def onnx_model_urls():
-    """Preferred browser ONNX model URLs.
-
-    Default is the user-provided Vercel Blob model only.
-    Set REAL_ESRGAN_ONNX_URL/REAL_ESRGAN_ONNX_URLS in Vercel env.
-    """
+def upscale_model_urls():
+    """Preferred browser upscale ONNX model URLs (Vercel Blob/public URL first)."""
     urls = []
-    for u in [REAL_ESRGAN_ONNX_URL, *REAL_ESRGAN_ONNX_URLS]:
+    for u in [UPSCALE_ONNX_URL, *UPSCALE_ONNX_URLS]:
         if u and u not in urls:
             urls.append(u)
     return urls
+
+
+def retouch_model_urls():
+    """Preferred browser retouch ONNX model URLs (Vercel Blob/public URL first)."""
+    urls = []
+    for u in [RETOUCH_ONNX_URL, *RETOUCH_ONNX_URLS]:
+        if u and u not in urls:
+            urls.append(u)
+    return urls
+
+
+# Backward-compat name used by older code paths.
+def onnx_model_urls():
+    return upscale_model_urls()
 
 
 @app.route("/video-enhance")
@@ -562,7 +578,11 @@ def api_video_enhance():
 
 @app.route("/enhance")
 def enhance_studio():
-    return render_template("enhance.html", onnx_model_urls=onnx_model_urls())
+    return render_template(
+        "enhance.html",
+        upscale_model_urls=upscale_model_urls(),
+        retouch_model_urls=retouch_model_urls(),
+    )
 
 
 @app.route("/api/models")
