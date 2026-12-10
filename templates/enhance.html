@@ -6,7 +6,7 @@
   <div class="section-header">
     <p class="eyebrow">AI Enhance + Natural Face Retouch</p>
     <h2 class="hero-title">One-click AI Enhance</h2>
-    <p class="hero-subtitle">Image upload karo. <strong>nomos_span_x4_fp16.onnx</strong> se upscale/enhance hogi, phir <strong>face_landmarker.task</strong> (MediaPipe) se natural skin retouch hogi (eyes/lips protect). Sirf 1 click. Koi API token nahi.</p>
+    <p class="hero-subtitle">Image upload karo. <strong>model_fp16.onnx</strong> se upscale/enhance hogi, phir <strong>face_landmarker.task</strong> (MediaPipe) se natural skin retouch hogi (eyes/lips protect). Sirf 1 click. Koi API token nahi.</p>
   </div>
 
   <div class="row g-4">
@@ -21,7 +21,7 @@
             <button class="btn btn-primary btn-lg" id="enhanceBtn" type="button">Auto Enhance + Retouch</button>
           </div>
 
-          <div class="mt-3 small text-muted" id="modelStatus">Models: nomos_span_x4_fp16.onnx + face_landmarker.task</div>
+          <div class="mt-3 small text-muted" id="modelStatus">Models: model_fp16.onnx + face_landmarker.task</div>
           <div class="mt-1 small text-muted" id="modelStatusDetail">Pehli load me time lagega (cache baad me fast). Best: Chrome/Edge WebGPU.</div>
 
           <div class="mt-3" id="progressArea" hidden>
@@ -99,7 +99,7 @@
   // Prefer configured Vercel Blob URL(s). Upscale ONNX + MediaPipe face landmarker for natural retouch.
   const UPSCALE_MODEL_URLS = [
     {% for u in upscale_model_urls %}{{ u|tojson }},{% endfor %}
-    '/static/models/nomos_span_x4_fp16.onnx'
+    '/static/models/model_fp16.onnx'
   ].filter(Boolean);
   const FACE_LANDMARKER_URLS = [
     {% for u in face_landmarker_model_urls %}{{ u|tojson }},{% endfor %}
@@ -389,7 +389,7 @@
   }
 
   async function runUpscaleOnnx(sourceImg, onProgress) {
-    const sess = await ensureModelSession('upscale', UPSCALE_MODEL_URLS, 'nomos_span_x4_fp16.onnx', true, onProgress, 2, 38);
+    const sess = await ensureModelSession('upscale', UPSCALE_MODEL_URLS, 'model_fp16.onnx', true, onProgress, 2, 38);
     // Adaptive input cap for speed on large images (still x4 upscale). No API token.
     const maxSide = Math.max(sourceImg.naturalWidth || sourceImg.width, sourceImg.naturalHeight || sourceImg.height);
     const maxInput = (upscaleProvider === 'webgpu')
@@ -538,7 +538,7 @@
     const up = window.__upscaleMeta;
     const face = window.__faceMeta;
     const parts = [];
-    if (up) parts.push(`Enhance: nomos_span_x4_fp16.onnx (${up.sourceLabel}, ${up.provider.toUpperCase()})`);
+    if (up) parts.push(`Enhance: model_fp16.onnx (${up.sourceLabel}, ${up.provider.toUpperCase()})`);
     if (face) parts.push(`Retouch: face_landmarker.task (${face.sourceLabel}, ${face.delegate})`);
     if (extra) parts.push(extra);
     if (parts.length) setModelStatus(parts.join(' | '));

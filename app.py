@@ -62,7 +62,7 @@ SITE_URL = os.environ.get("SITE_URL", "").rstrip("/")
 GOOGLE_VERIFICATION = os.environ.get("GOOGLE_SITE_VERIFICATION", "")
 GOOGLE_ANALYTICS_ID = os.environ.get("GOOGLE_ANALYTICS_ID", "")
 # Vercel Blob (or any public URL) for browser models.
-# Upscale/enhance model (default: nomos_span_x4_fp16.onnx)
+# Upscale/enhance model (default: model_fp16.onnx)
 REAL_ESRGAN_ONNX_URL = os.environ.get("REAL_ESRGAN_ONNX_URL", "").strip()  # legacy
 REAL_ESRGAN_ONNX_URLS = [u.strip() for u in os.environ.get("REAL_ESRGAN_ONNX_URLS", "").split(",") if u.strip()]  # legacy
 UPSCALE_ONNX_URL = os.environ.get("UPSCALE_ONNX_URL", "").strip() or REAL_ESRGAN_ONNX_URL
