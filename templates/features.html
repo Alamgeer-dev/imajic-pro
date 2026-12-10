@@ -21,11 +21,18 @@
             <div class="col-md-6 col-lg-4">
                 <article class="card feature-card h-100">
                     <div class="card-body">
-                        <div class="feature-icon mb-3" aria-hidden="true"><i class="bi {{ item.icon|default('bi-magic') }}"></i></div>
-                        <h4 class="h5">{{ item.name }}</h4>
-                        <p>{{ item.short }}</p>
-                        <a class="btn btn-sm btn-outline-primary" href="{{ url_for('feature_detail', slug=item.slug) }}">Details about {{ item.name }}</a>
-                        <a class="btn btn-sm btn-link" href="{{ url_for('index', feature=item.slug) }}#editor">Use {{ item.name }} now</a>
+                        <a class="feature-icon-link mb-3" href="{{ url_for('feature_detail', slug=item.slug) }}" aria-label="Open {{ item.name }}">
+                            <span class="feature-icon" aria-hidden="true"><i class="bi {{ item.icon|default('bi-magic') }}"></i></span>
+                        </a>
+                        <div class="mb-2"><span class="badge feature-category-badge">{{ item.category }}</span></div>
+                        <h4 class="feature-card-title h5">
+                            <a class="feature-title-link" href="{{ url_for('feature_detail', slug=item.slug) }}">{{ item.name }}</a>
+                        </h4>
+                        <p class="feature-card-text">{{ item.short }}</p>
+                        <div class="mt-auto d-flex flex-wrap gap-2 align-items-center">
+                            <a class="btn btn-sm btn-outline-primary" href="{{ url_for('feature_detail', slug=item.slug) }}">Details</a>
+                            <a class="feature-card-link" href="{{ url_for('index', feature=item.slug) }}#editor">Use now <i class="bi bi-arrow-right-short" aria-hidden="true"></i></a>
+                        </div>
                     </div>
                 </article>
             </div>
