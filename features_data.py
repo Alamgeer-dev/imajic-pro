@@ -7,6 +7,7 @@ sitemap can never drift apart.
 FEATURES = [
     {
         "slug": "real_time_enhance",
+        "icon": "bi-stars",
         "name": "Real-Time Enhance",
         "category": "Enhance",
         "short": "One-click real-time enhance with auto upscale, clear and natural face retouch.",
@@ -27,6 +28,7 @@ FEATURES = [
     },
     {
         "slug": "grayscale",
+        "icon": "bi-circle-half",
         "name": "Grayscale",
         "category": "Basic edits",
         "short": "Convert any photo to clean black and white.",
@@ -43,6 +45,7 @@ FEATURES = [
     },
     {
         "slug": "resize",
+        "icon": "bi-aspect-ratio",
         "name": "Resize Image",
         "category": "Basic edits",
         "short": "Set an exact width and height in pixels.",
@@ -63,6 +66,7 @@ FEATURES = [
     },
     {
         "slug": "brightness",
+        "icon": "bi-brightness-high",
         "name": "Adjust Brightness",
         "category": "Basic edits",
         "short": "Make an image lighter or darker from -100 to +100.",
@@ -78,6 +82,7 @@ FEATURES = [
     },
     {
         "slug": "contrast",
+        "icon": "bi-sliders",
         "name": "Enhance Contrast",
         "category": "Basic edits",
         "short": "Increase or reduce the difference between light and dark areas.",
@@ -94,6 +99,7 @@ FEATURES = [
     },
     {
         "slug": "rotate",
+        "icon": "bi-arrow-clockwise",
         "name": "Rotate Image",
         "category": "Basic edits",
         "short": "Rotate by any angle from -360 to +360 degrees.",
@@ -109,6 +115,7 @@ FEATURES = [
     },
     {
         "slug": "edge",
+        "icon": "bi-bounding-box-circles",
         "name": "Edge Detection",
         "category": "Effects",
         "short": "Highlight outlines and boundaries in white on black.",
@@ -124,6 +131,7 @@ FEATURES = [
     },
     {
         "slug": "blur",
+        "icon": "bi-droplet-half",
         "name": "Blur Image",
         "category": "Effects",
         "short": "Apply a soft Gaussian blur with an adjustable radius.",
@@ -139,6 +147,7 @@ FEATURES = [
     },
     {
         "slug": "sharpen",
+        "icon": "bi-crosshair",
         "name": "Sharpen Image",
         "category": "Effects",
         "short": "Increase local detail with a standard sharpening filter.",
@@ -154,6 +163,7 @@ FEATURES = [
     },
     {
         "slug": "filter",
+        "icon": "bi-palette2",
         "name": "Color Filters",
         "category": "Effects",
         "short": "Sepia, Warm, Cool or Vintage looks in one click.",
@@ -169,6 +179,7 @@ FEATURES = [
     },
     {
         "slug": "portrait",
+        "icon": "bi-person-bounding-box",
         "name": "Portrait Mode",
         "category": "Pro looks",
         "short": "Blur the background so the subject stands out.",
@@ -190,6 +201,7 @@ FEATURES = [
     },
     {
         "slug": "cinematic_dark",
+        "icon": "bi-camera-reels",
         "name": "Cinematic Dark",
         "category": "Pro looks",
         "short": "Teal-and-orange grade with crushed blacks, grain and vignette.",
@@ -206,6 +218,7 @@ FEATURES = [
     },
     {
         "slug": "4k_pro",
+        "icon": "bi-gem",
         "name": "4K Pro Look",
         "category": "Pro looks",
         "short": "Ultra-sharp, high-clarity colour grade with a subtle warm tone.",
@@ -222,6 +235,7 @@ FEATURES = [
     },
     {
         "slug": "retouch",
+        "icon": "bi-magic",
         "name": "AI-Style Retouch",
         "category": "Retouch",
         "short": "One-click Auto Retouch: auto clear, auto adjust and Remini-style skin smoothing.",
@@ -245,6 +259,7 @@ FEATURES = [
     },
     {
         "slug": "restore",
+        "icon": "bi-clock-history",
         "name": "Old Photo Restore",
         "category": "Retouch",
         "short": "Clean scanned photos and faded prints with denoise and clarity.",
@@ -269,6 +284,7 @@ FEATURES = [
 ANALYSIS_FEATURES = [
     {
         "slug": "check_editable",
+        "icon": "bi-file-earmark-check",
         "name": "Editable / Non-editable Check",
         "category": "Image analysis",
         "short": "Separate pixel editing from layer, text and source-file editing.",
@@ -288,6 +304,7 @@ ANALYSIS_FEATURES = [
     },
     {
         "slug": "detect_ai",
+        "icon": "bi-robot",
         "name": "AI Image Check",
         "category": "Image analysis",
         "short": "Metadata-first AI check that says Inconclusive instead of guessing.",

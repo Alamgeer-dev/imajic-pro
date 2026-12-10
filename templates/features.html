@@ -21,6 +21,7 @@
             <div class="col-md-6 col-lg-4">
                 <article class="card feature-card h-100">
                     <div class="card-body">
+                        <div class="feature-icon mb-3" aria-hidden="true"><i class="bi {{ item.icon|default('bi-magic') }}"></i></div>
                         <h4 class="h5">{{ item.name }}</h4>
                         <p>{{ item.short }}</p>
                         <a class="btn btn-sm btn-outline-primary" href="{{ url_for('feature_detail', slug=item.slug) }}">Details about {{ item.name }}</a>

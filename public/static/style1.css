@@ -581,3 +581,24 @@ body {
     .analysis-card { padding: 16px; }
     .edit-axes { grid-template-columns: 1fr; }
 }
+/* Feature card icons */
+.feature-icon {
+    width: 42px;
+    height: 42px;
+    border-radius: 12px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: linear-gradient(135deg, rgba(102,126,234,0.18), rgba(118,75,162,0.18));
+    color: #5b6fd6;
+    font-size: 1.2rem;
+    flex: 0 0 auto;
+}
+.feature-icon-lg {
+    width: 54px;
+    height: 54px;
+    font-size: 1.5rem;
+    border-radius: 16px;
+}
+.feature-card .card-body { display: flex; flex-direction: column; }
+.feature-card .btn-link { padding-left: 0; }
