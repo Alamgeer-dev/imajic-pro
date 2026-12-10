@@ -327,10 +327,9 @@ def apply_sepia(img):
 
 def process_image(img, feature, form):
     try:
-        if feature == "enhance_2k":
-            return enhance_to_2k(img)
-        if feature == "enhance_4k":
-            return enhance_to_4k(img)
+        if feature == "real_time_enhance":
+            # Real-time browser Enhance Studio handles this feature (ONNX + face retouch).
+            return None
         if feature == "grayscale":
             return ImageOps.grayscale(to_rgb(img))
         if feature == "cinematic_dark":

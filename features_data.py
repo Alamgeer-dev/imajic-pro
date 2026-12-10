@@ -6,53 +6,24 @@ sitemap can never drift apart.
 
 FEATURES = [
     {
-        "slug": "enhance_2k",
-        "name": "Enhance to 2K",
+        "slug": "real_time_enhance",
+        "name": "Real-Time Enhance",
         "category": "Enhance",
-        "short": "Upscale to 2048px with auto clear, auto colour adjust and face retouch.",
+        "short": "One-click real-time enhance with auto upscale, clear and natural face retouch.",
         "description": (
-            "The 2K enhancement tool enlarges small or low-resolution photos to a "
-            "maximum of 2048 pixels on the longest side while keeping the original "
-            "aspect ratio. It now runs the same auto pipeline as the Enhance Studio: "
-            "a percentile stretch clears flat shadows and balances colour, the image's "
-            "noise, contrast and saturation levels choose the denoise, clarity and "
-            "sharpen amounts, and detected faces get gentle edge-preserving skin "
-            "retouch before a two-step Lanczos upscale. It is the best choice for old "
-            "phone photos, profile pictures and images that need to look crisp on "
-            "social media without becoming huge files."
+            "Real-Time Enhance opens the browser-based Enhance Studio where your image is "
+            "improved in one click. It uses the configured ONNX upscale model for sharper "
+            "detail and then applies natural face retouch (MediaPipe face landmarks) to "
+            "smooth skin gently while protecting eyes and lips. No API token is required."
         ),
-        "uses": ["Old photos", "Profile pictures", "Social media posts", "Listing images"],
+        "uses": ["Portrait photos", "Old photos", "Social media posts", "Quick cleanups"],
         "how": [
-            "Upload a JPG, PNG, WebP or other supported image.",
-            "Choose ‘Enhance to 2K’ from the feature list.",
-            "Click Process Image and compare the side-by-side preview.",
-            "Download the enhanced result.",
+            "Open the Enhance Studio.",
+            "Upload an image.",
+            "Click Auto Enhance + Retouch.",
+            "Compare Before/After and download the result.",
         ],
-        "params": "No extra settings — the enhancement profile is automatic.",
-    },
-    {
-        "slug": "enhance_4k",
-        "name": "Enhance to 4K",
-        "category": "Enhance",
-        "short": "Two-step 3840px upscale with auto clear, auto adjust and retouch.",
-        "description": (
-            "The 4K enhancement tool enlarges images up to 3840 pixels on the longest "
-            "side using the same smart auto pipeline as 2K. It auto-clears flat or "
-            "hazy photos, balances colour, measures noise and contrast to pick the "
-            "right denoise and clarity strength, and retouches detected faces before "
-            "upscaling in two passes so edges stay smoother than a single large jump. "
-            "A final adaptive sharpen keeps the result natural. Very large files are "
-            "resized for web preview, with the full-size result available from the "
-            "download link."
-        ),
-        "uses": ["Wallpapers", "Large prints", "Product photos", "Restoration projects"],
-        "how": [
-            "Upload a reasonably clean source image — upscaling cannot invent real detail.",
-            "Choose ‘Enhance to 4K’.",
-            "Process the image and review the preview.",
-            "Use the download button to save the full-resolution file.",
-        ],
-        "params": "No extra settings — the enhancement profile is automatic.",
+        "params": "One-click auto mode (no manual tuning).",
     },
     {
         "slug": "grayscale",
