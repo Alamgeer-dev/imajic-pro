@@ -61,13 +61,16 @@ SERVERLESS = bool(os.environ.get("VERCEL") or os.environ.get("SERVERLESS"))
 SITE_URL = os.environ.get("SITE_URL", "").rstrip("/")
 GOOGLE_VERIFICATION = os.environ.get("GOOGLE_SITE_VERIFICATION", "")
 GOOGLE_ANALYTICS_ID = os.environ.get("GOOGLE_ANALYTICS_ID", "")
-# Vercel Blob (or any public URL) for browser ONNX models.
+# Vercel Blob (or any public URL) for browser models.
 # Upscale/enhance model (default: nomos_span_x4_fp16.onnx)
 REAL_ESRGAN_ONNX_URL = os.environ.get("REAL_ESRGAN_ONNX_URL", "").strip()  # legacy
 REAL_ESRGAN_ONNX_URLS = [u.strip() for u in os.environ.get("REAL_ESRGAN_ONNX_URLS", "").split(",") if u.strip()]  # legacy
 UPSCALE_ONNX_URL = os.environ.get("UPSCALE_ONNX_URL", "").strip() or REAL_ESRGAN_ONNX_URL
 UPSCALE_ONNX_URLS = [u.strip() for u in os.environ.get("UPSCALE_ONNX_URLS", "").split(",") if u.strip()] or REAL_ESRGAN_ONNX_URLS
-# Retouch/color-LUT model (default: retouch_lut_fivek.onnx) - applied after upscale automatically
+# Face landmarker model for natural skin retouch (MediaPipe .task, not ONNX)
+FACE_LANDMARKER_URL = os.environ.get("FACE_LANDMARKER_URL", "").strip()
+FACE_LANDMARKER_URLS = [u.strip() for u in os.environ.get("FACE_LANDMARKER_URLS", "").split(",") if u.strip()]
+# Legacy LUT retouch model (kept for backward compat; not used by default UI)
 RETOUCH_ONNX_URL = os.environ.get("RETOUCH_ONNX_URL", "").strip()
 RETOUCH_ONNX_URLS = [u.strip() for u in os.environ.get("RETOUCH_ONNX_URLS", "").split(",") if u.strip()]
 MAX_UPLOAD_BYTES = int(os.environ.get(
@@ -474,8 +477,17 @@ def upscale_model_urls():
     return urls
 
 
+def face_landmarker_model_urls():
+    """Preferred browser face-landmarker model URLs (Vercel Blob/public URL first)."""
+    urls = []
+    for u in [FACE_LANDMARKER_URL, *FACE_LANDMARKER_URLS]:
+        if u and u not in urls:
+            urls.append(u)
+    return urls
+
+
 def retouch_model_urls():
-    """Preferred browser retouch ONNX model URLs (Vercel Blob/public URL first)."""
+    """Legacy LUT retouch ONNX URLs (kept for backward compat)."""
     urls = []
     for u in [RETOUCH_ONNX_URL, *RETOUCH_ONNX_URLS]:
         if u and u not in urls:
@@ -581,6 +593,7 @@ def enhance_studio():
     return render_template(
         "enhance.html",
         upscale_model_urls=upscale_model_urls(),
+        face_landmarker_model_urls=face_landmarker_model_urls(),
         retouch_model_urls=retouch_model_urls(),
     )
 
